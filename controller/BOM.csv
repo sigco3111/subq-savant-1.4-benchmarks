@@ -1,0 +1,15 @@
+id,category,part,exact_variant,qty,source_url,notes
+MCU,전자,마이크로컨트롤러 보드,Raspberry Pi Pico (RP2040, 무선 없음),1,https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf,고정 변형. Pico W/Pico 2 아님
+DSP,전자,OLED 디스플레이 모듈,SSD1306 128x64 I2C 0.96인치 (4핀, 주소 0x3C),1,https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf,모듈 기판 치수는 구매처마다 다를 수 있음
+SW1,전자,택트 스위치,6x6mm THT (REC),1,https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf,일반 6mm 택트. 구매처는 범용
+SW2,전자,택트 스위치,6x6mm THT (STOP),1,https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf,
+SW3,전자,택트 스위치,6x6mm THT (SCENE NEXT),1,https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf,
+SW4,전자,택트 스위치,6x6mm THT (SCENE PREV),1,https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf,
+LED1,전자,LED,3mm 적색 (REC),1,,일반 부품. 극성: 긴 다리 애노드
+LED2,전자,LED,3mm 녹색 (LINK),1,,일반 부품
+R1,전자,저항,220 ohm 1/4W,1,,LED 전류 제한
+R2,전자,저항,220 ohm 1/4W,1,,LED 전류 제한
+HW1,기계,M2 자기탭 나사,M2 x 8mm (헤드 Φ3.8),4,,상판 고정용
+CASE,기계,3D 프린트 케이스,PETG 또는 PLA (하판 + 상판),1,enclosure/case.scad,로컬 출력. STL은 enclosure/에 있음
+CABLE,전원,USB 케이블,USB-A -> micro-USB (데이터 지원),1,https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf,Pico의 USB 커넥터는 micro-USB
+WIRE,전자,점퍼 와이어,수-수 22AWG 또는 브레드보드 점퍼,1,,약 30cm

@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SubQ Savant 1.4 Benchmarks · 다섯 개의 과제</title>
+<meta name="description" content="SubQ Savant 1.4가 코드팩토리의 메타프롬프트 다섯 과제를 구현한 기록. 결과물, 검증 범위, 미검증 항목을 함께 남긴다.">
+<meta property="og:title" content="SubQ Savant 1.4 Benchmarks">
+<meta property="og:description" content="다섯 개의 과제를 구현한 기록 — 결과물과 검증 범위를 함께 남긴다.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="assets/palace.png">
+<style>
+  :root {
+    --paper: #F2EEE6;
+    --paper-deep: #E9E3D6;
+    --card: #FBF8F2;
+    --ink: #22211E;
+    --soft: rgba(34, 33, 30, .6);
+    --faint: rgba(34, 33, 30, .38);
+    --line: rgba(34, 33, 30, .14);
+    --accent: #E8612C;
+    --accent-deep: #B8441A;
+    --serif: "Iowan Old Style", Palatino, Georgia, "Apple SD Gothic Neo", "Noto Serif KR", serif;
+    --sans: "Apple SD Gothic Neo", "Noto Sans KR", -apple-system, "Segoe UI", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, "Apple SD Gothic Neo", "Noto Sans KR", monospace;
+    --max: 1180px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: var(--sans); font-size: 16px; line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: var(--accent); color: var(--paper); }
+  a { color: inherit; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 32px; }
+
+  /* ---------- header ---------- */
+  header { border-bottom: 1px solid var(--line); }
+  .bar { display: flex; align-items: center; justify-content: space-between; height: 64px; font-family: var(--mono); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+  .brand .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .nav { display: flex; gap: 26px; }
+  .nav a { text-decoration: none; color: var(--soft); transition: color .2s; }
+  .nav a:hover { color: var(--ink); }
+
+  /* ---------- hero ---------- */
+  .hero { padding: 104px 0 72px; position: relative; overflow: hidden; }
+  .hero::before {
+    content: ""; position: absolute; right: -180px; top: -140px; width: 560px; height: 560px; border-radius: 50%;
+    background: radial-gradient(circle at 40% 40%, rgba(232, 97, 44, .16), rgba(232, 97, 44, 0) 62%);
+    pointer-events: none;
+  }
+  .hero::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--line);
+  }
+  .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--accent-deep); display: flex; align-items: center; gap: 12px; }
+  .eyebrow::before { content: ""; width: 34px; height: 1px; background: var(--accent); }
+  h1 {
+    font-family: var(--serif); font-weight: 500; font-size: clamp(40px, 6.4vw, 84px);
+    line-height: 1.12; letter-spacing: -.015em; margin: 26px 0 0; max-width: 900px;
+  }
+  h1 em { font-style: normal; color: var(--accent-deep); }
+  .lede { margin: 26px 0 0; max-width: 600px; color: var(--soft); font-size: 17px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 34px; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; }
+  .chip { border: 1px solid var(--line); padding: 6px 12px; border-radius: 999px; color: var(--soft); background: rgba(251, 248, 242, .6); }
+  .chip b { color: var(--ink); font-weight: 600; }
+
+  .hero-grid { display: grid; grid-template-columns: 1fr 260px; gap: 60px; align-items: end; }
+  .index { font-family: var(--mono); font-size: 11px; letter-spacing: .1em; color: var(--soft); border-top: 1px solid var(--line); }
+  .index a { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); text-decoration: none; transition: color .2s, padding .2s; }
+  .index a:hover { color: var(--accent-deep); padding-left: 4px; }
+  .index .n { color: var(--faint); }
+
+  /* ---------- stats ---------- */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); }
+  .stat { padding: 26px 26px 26px 0; border-right: 1px solid var(--line); }
+  .stat:last-child { border-right: 0; }
+  .stat .v { font-family: var(--serif); font-size: 40px; line-height: 1; }
+  .stat .v small { font-size: 16px; color: var(--soft); font-family: var(--mono); letter-spacing: .05em; }
+  .stat .k { margin-top: 10px; font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
+
+  /* ---------- section head ---------- */
+  section { padding: 84px 0; }
+  .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 40px; }
+  .sec-head h2 { font-family: var(--serif); font-weight: 500; font-size: clamp(28px, 3.6vw, 44px); margin: 0; letter-spacing: -.01em; }
+  .sec-head .no { font-family: var(--mono); font-size: 11px; letter-spacing: .2em; color: var(--faint); }
+  .sec-note { max-width: 420px; color: var(--soft); font-size: 14px; margin: 0; }
+
+  /* ---------- cards ---------- */
+  .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 18px; }
+  .card {
+    grid-column: span 2; display: flex; flex-direction: column;
+    background: var(--card); border: 1px solid var(--line); text-decoration: none;
+    opacity: 0; transform: translateY(18px); transition: opacity .7s ease, transform .7s ease, box-shadow .3s ease;
+  }
+  .card.big { grid-column: span 4; }
+  .card.in { opacity: 1; transform: none; }
+  .card:hover { box-shadow: 0 22px 50px -30px rgba(34, 33, 30, .45); }
+  .thumb { position: relative; overflow: hidden; aspect-ratio: 16 / 10; background: var(--paper-deep); border-bottom: 1px solid var(--line); }
+  .big .thumb { aspect-ratio: 16 / 8.4; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; transition: transform .8s cubic-bezier(.2, .7, .2, 1); }
+  .card:hover .thumb img { transform: scale(1.035); }
+  .thumb .tag {
+    position: absolute; left: 12px; top: 12px; font-family: var(--mono); font-size: 10px; letter-spacing: .12em;
+    background: rgba(34, 33, 30, .82); color: var(--paper); padding: 4px 9px; backdrop-filter: blur(4px);
+  }
+  .body { padding: 20px 22px 22px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .body .row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-family: var(--mono); font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); }
+  .body h3 { margin: 2px 0 0; font-family: var(--serif); font-weight: 500; font-size: 24px; letter-spacing: -.01em; }
+  .big .body h3 { font-size: 29px; }
+  .body p { margin: 0; color: var(--soft); font-size: 14px; }
+  .body .go { margin-top: auto; padding-top: 12px; font-family: var(--mono); font-size: 11px; letter-spacing: .14em; color: var(--accent-deep); display: flex; align-items: center; gap: 8px; }
+  .body .go .arrow { transition: transform .25s; }
+  .card:hover .go .arrow { transform: translateX(5px); }
+  .meta-line { font-family: var(--mono); font-size: 10.5px; color: var(--faint); letter-spacing: .06em; }
+  .doc-links { margin: 26px 0 0; font-family: var(--mono); font-size: 11px; letter-spacing: .06em; color: var(--faint); }
+  .doc-links a { color: var(--soft); text-decoration: none; border-bottom: 1px solid var(--line); padding-bottom: 1px; transition: color .2s, border-color .2s; }
+  .doc-links a:hover { color: var(--accent-deep); border-color: var(--accent); }
+
+  /* ---------- verification ---------- */
+  .verify { display: grid; grid-template-columns: 300px 1fr; gap: 60px; border-top: 1px solid var(--line); padding-top: 56px; }
+  .verify .lead h2 { font-family: var(--serif); font-weight: 500; font-size: 40px; margin: 0 0 14px; letter-spacing: -.01em; }
+  .verify .lead p { color: var(--soft); font-size: 14px; margin: 0 0 22px; }
+  .verify .lead a { font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent-deep); text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 3px; }
+  .vlist { list-style: none; margin: 0; padding: 0; }
+  .vlist li { display: grid; grid-template-columns: 120px 1fr; gap: 20px; padding: 16px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .vlist li:first-child { border-top: 1px solid var(--line); }
+  .vlist .st { font-family: var(--mono); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; display: flex; align-items: center; gap: 8px; padding-top: 3px; }
+  .vlist .st i { font-style: normal; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .vlist .ok { color: var(--accent-deep); }
+  .vlist .ok i { background: var(--accent); }
+  .vlist .no { color: var(--faint); }
+  .vlist .no i { border: 1px solid var(--faint); }
+  .vlist .what b { display: block; font-weight: 600; margin-bottom: 2px; }
+  .vlist .what span { color: var(--soft); }
+
+  /* ---------- footer ---------- */
+  footer { border-top: 1px solid var(--line); padding: 44px 0 54px; }
+  .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 20px; align-items: baseline; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; color: var(--soft); }
+  .foot .big { font-family: var(--serif); font-size: 22px; letter-spacing: 0; color: var(--ink); }
+  .foot a { text-decoration: none; border-bottom: 1px solid var(--line); padding-bottom: 2px; transition: border-color .2s; }
+  .foot a:hover { border-color: var(--ink); }
+
+  @media (max-width: 900px) {
+    .hero-grid { grid-template-columns: 1fr; gap: 40px; }
+    .index { display: none; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .stat { border-right: 0; border-bottom: 1px solid var(--line); padding-right: 0; }
+    .stat:nth-child(odd) { border-right: 1px solid var(--line); padding-right: 20px; }
+    .grid { grid-template-columns: 1fr; }
+    .card, .card.big { grid-column: span 1; }
+    .big .thumb { aspect-ratio: 16 / 10; }
+    .verify { grid-template-columns: 1fr; gap: 36px; }
+    .sec-head { flex-direction: column; gap: 10px; }
+    .nav a:not(:last-child) { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .card { opacity: 1; transform: none; transition: none; }
+    .thumb img, .body .go .arrow { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="#"><span class="dot"></span> SubQ Savant 1.4 · Benchmarks</a>
+    <nav class="nav">
+      <a href="#tasks">Tasks</a>
+      <a href="#verification">Verification</a>
+      <a href="https://github.com/sigco3111/subq-savant-1.4-benchmarks" target="_blank" rel="noopener">GitHub ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <div class="hero">
+      <div class="eyebrow">Benchmark record · 2026</div>
+      <div class="hero-grid">
+        <div>
+          <h1>다섯 개의 과제,<br>하나의 <em>모델</em>.</h1>
+          <p class="lede">SubQ Savant 1.4가 코드팩토리의 메타프롬프트 다섯 과제를 직접 구현한 기록입니다.
+            결과물뿐 아니라 검증한 범위와 검증하지 못한 항목을 함께 남깁니다.</p>
+          <div class="chips">
+            <span class="chip"><b>5</b> 과제</span>
+            <span class="chip"><b>5</b> 웹 산출물</span>
+            <span class="chip"><b>1</b> 하드웨어 프로토타입</span>
+            <span class="chip">공식 순위 아님</span>
+          </div>
+        </div>
+        <div class="index">
+          <a href="#task-palace"><span>궁전 모션 그래픽</span><span class="n">01</span></a>
+          <a href="#task-hangang"><span>한강시 게임</span><span class="n">02</span></a>
+          <a href="#task-intro"><span>모델 소개 페이지</span><span class="n">03</span></a>
+          <a href="#task-novel"><span>을지로 단편 소설</span><span class="n">04</span></a>
+          <a href="#task-controller"><span>USB OBS 컨트롤러</span><span class="n">05</span></a>
+        </div>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="v">5</div><div class="k">과제 · Tasks</div></div>
+      <div class="stat"><div class="v">46</div><div class="k">브라우저 자동 검사</div></div>
+      <div class="stat"><div class="v">46</div><div class="k">펌웨어 코어 검사</div></div>
+      <div class="stat"><div class="v">15</div><div class="k">브리지 단위 테스트</div></div>
+    </div>
+  </div>
+
+  <div class="wrap" id="tasks">
+    <section>
+      <div class="sec-head">
+        <div>
+          <div class="no">01–05 / OUTPUT</div>
+          <h2>과제별 결과물</h2>
+        </div>
+        <p class="sec-note">각 카드는 실제 실행 화면입니다. 모든 HTML은 로컬에서 바로 열 수 있고,
+          three.js·GSAP는 CDN에서 읽습니다.</p>
+      </div>
+
+      <div class="grid">
+        <a class="card big" id="task-palace" href="palace.html">
+          <div class="thumb"><span class="tag">THREE.JS · 32S MOTION</span><img src="assets/palace.png" alt="경복궁 근정전 브릭 모델 분해 장면" loading="lazy"></div>
+          <div class="body">
+            <div class="row"><span>01 · Palace</span><span class="meta-line">11 checks</span></div>
+            <h3>경복궁 근정전, 브릭으로 짓다</h3>
+            <p>2단 월대·중층 팔작지붕·단청을 브릭으로 설계하고, 해부하는 32초 모션.
+              모든 숫자는 코드가 실제로 센 값만 표시합니다.</p>
+            <span class="go">열어보기 <span class="arrow">→</span></span>
+          </div>
+        </a>
+
+        <a class="card" id="task-hangang" href="hangang-city.html">
+          <div class="thumb"><span class="tag">THREE.JS · GAME</span><img src="assets/hangang-city.png" alt="한강시 야간 도심" loading="lazy"></div>
+          <div class="body">
+            <div class="row"><span>02 · Hangang City</span><span class="meta-line">15 checks</span></div>
+            <h3>한강시</h3>
+            <p>절차적으로 만든 서울풍 오픈월드. 미션 3종, 수배 레벨, 차량 탑승, 낮과 밤 순환.</p>
+            <span class="go">열어보기 <span class="arrow">→</span></span>
+          </div>
+        </a>
+
+        <a class="card" id="task-intro" href="model-intro.html">
+          <div class="thumb"><span class="tag">GSAP SCROLLTRIGGER</span><img src="assets/model-intro.png" alt="입자가 모델 이름으로 조립되는 소개 페이지" loading="lazy"></div>
+          <div class="body">
+            <div class="row"><span>03 · Intro</span><span class="meta-line">8 checks</span></div>
+            <h3>생각이 형태가 되는 순간</h3>
+            <p>입자 하나가 여섯 장면을 계속 모핑하며 스크롤을 끌고 가는 단일 페이지.</p>
+            <span class="go">열어보기 <span class="arrow">→</span></span>
+          </div>
+        </a>
+
+        <a class="card" id="task-novel" href="novel.html">
+          <div class="thumb"><span class="tag">SHORT FICTION</span><img src="assets/novel.png" alt="단편 소설 '낱자' 첫 장면" loading="lazy"></div>
+          <div class="body">
+            <div class="row"><span>04 · Novel</span><span class="meta-line">6 checks</span></div>
+            <h3>낱자</h3>
+            <p>2031년 을지로, 폐업을 앞둔 활판 인쇄소. 다섯 장면의 한국어 단편.</p>
+            <span class="go">읽기 <span class="arrow">→</span></span>
+          </div>
+        </a>
+
+        <a class="card" id="task-controller" href="controller/preview/index.html">
+          <div class="thumb"><span class="tag">HARDWARE · 3D PREVIEW</span><img src="assets/controller.png" alt="USB OBS 컨트롤러 3D 프리뷰" loading="lazy"></div>
+          <div class="body">
+            <div class="row"><span>05 · Controller</span><span class="meta-line">Pico · OBS</span></div>
+            <h3>USB OBS 촬영 컨트롤러</h3>
+            <p>Pico 펌웨어, OBS 브리지, 파라메트릭 케이스, 3D 프리뷰까지.
+              46 + 15 검사 통과, 실물 검증은 남아 있습니다.</p>
+            <span class="go">3D 프리뷰 열기 <span class="arrow">→</span></span>
+          </div>
+        </a>
+      </div>
+      <p class="doc-links">컨트롤러 문서:
+        <a href="controller/README.md">README</a> ·
+        <a href="controller/REQUIREMENTS.md">REQUIREMENTS</a> ·
+        <a href="controller/ARCHITECTURE.md">ARCHITECTURE</a> ·
+        <a href="controller/WIRING.md">WIRING</a> ·
+        <a href="controller/VERIFICATION.md">VERIFICATION</a> ·
+        <a href="controller/BOM.csv">BOM</a>
+      </p>
+    </section>
+  </div>
+
+  <div class="wrap" id="verification">
+    <section>
+      <div class="verify">
+        <div class="lead">
+          <div class="no" style="font-family:var(--mono);font-size:11px;letter-spacing:.2em;color:var(--faint);margin-bottom:14px">06 / VERIFICATION</div>
+          <h2>숫자는<br>센 것만.</h2>
+          <p>모든 수치는 저장소의 하네스가 실제로 실행해 얻은 값입니다. 지어낸 성능 수치, 보장된 60fps,
+            완료된 실물 제작 같은 주장은 넣지 않았습니다.</p>
+          <a href="https://github.com/sigco3111/subq-savant-1.4-benchmarks" target="_blank" rel="noopener">저장소에서 확인하기 ↗</a>
+        </div>
+        <ul class="vlist">
+          <li>
+            <span class="st ok"><i></i>Verified</span>
+            <span class="what"><b>브라우저 동작 검사</b><span>헤드리스 Chrome + SwiftShader에서 다섯 웹 산출물의 훅·타임라인·상호작용을 자동 검사.</span></span>
+          </li>
+          <li>
+            <span class="st ok"><i></i>Verified</span>
+            <span class="what"><b>펌웨어 코어 46검사 · 브리지 15테스트</b><span>상태 머신·디바운스·링크 타임아웃은 PC에서, obs-websocket 프로토콜·중복 명령·장면 순환은 mock으로.</span></span>
+          </li>
+          <li>
+            <span class="st ok"><i></i>Verified</span>
+            <span class="what"><b>인클로저 STL 기하 검사</b><span>닫힌 셸·외향 노멀·부피·바운딩 박스를 생성 스크립트가 검사.</span></span>
+          </li>
+          <li>
+            <span class="st no"><i></i>Not verified</span>
+            <span class="what"><b>60fps</b><span>목표입니다. 모든 기기에서 측정한 결과는 없습니다.</span></span>
+          </li>
+          <li>
+            <span class="st no"><i></i>Not verified</span>
+            <span class="what"><b>실물 하드웨어</b><span>Pico 타깃 빌드, OBS 실연동, USB 전류 측정, 3D 프린트와 조립 공차.</span></span>
+          </li>
+        </ul>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <div>
+      <div class="big">SubQ Savant 1.4</div>
+      <div style="margin-top:6px">메타프롬프트 출처: 유튜버 코드팩토리 · 기록용 저장소</div>
+    </div>
+    <div style="display:flex;gap:26px;flex-wrap:wrap">
+      <a href="https://github.com/sigco3111/subq-savant-1.4-benchmarks#readme" target="_blank" rel="noopener">README</a>
+      <a href="web-checks.json">web-checks.json</a>
+      <a href="https://github.com/sigco3111/subq-savant-1.4-benchmarks" target="_blank" rel="noopener">github.com/sigco3111 ↗</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  const cards = document.querySelectorAll('.card');
+  if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+    cards.forEach((c) => io.observe(c));
+  } else {
+    cards.forEach((c) => c.classList.add('in'));
+  }
+</script>
+</body>
+</html>

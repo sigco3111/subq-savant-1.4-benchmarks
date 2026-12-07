@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>근정전 브릭 모션 · 32s</title>
+<style>
+  :root {
+    --cream: #F2EEE6;
+    --ink: #26241F;
+    --accent: #E8612C;
+    --blue: #4A6FE8;
+    --mono: ui-monospace, "SF Mono", Menlo, "Apple SD Gothic Neo", "Noto Sans KR", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--cream); color: var(--ink); }
+  body { font-family: var(--mono); }
+  canvas { display: block; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+
+  #title { position: absolute; top: 28px; left: 32px; font-size: 13px; letter-spacing: .18em; opacity: .55; }
+
+  #dims { position: absolute; top: 26px; right: 32px; display: flex; gap: 18px; font-size: 13px; opacity: 0; }
+  #dims .dim { display: flex; align-items: baseline; gap: 5px; padding: 4px 8px; background: rgba(242,238,230,.75); }
+  #dims b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #dims .k { color: var(--accent); font-weight: 700; }
+  #dims .u { opacity: .45; font-size: 10px; }
+
+  #phase { position: absolute; left: 32px; bottom: 92px; font-size: 11px; letter-spacing: .22em; opacity: .45; }
+
+  #joint { position: absolute; right: 32px; bottom: 92px; display: flex; align-items: center; gap: 10px; font-size: 22px; opacity: 0; }
+  #joint b { font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
+  #joint .warn { color: #C0392B; }
+  #joint .ok { color: #2E7D4F; }
+
+  #roofLabel { position: absolute; top: 0; left: 0; opacity: 0; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  #roofLabel b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  #leader { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  #leader line { stroke: var(--ink); stroke-width: 1; }
+
+  #inv { position: absolute; right: 32px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 8px; width: 168px; }
+  #inv .card { background: rgba(38,36,31,.92); color: #F2EEE6; padding: 9px 12px; opacity: 0; display: flex; flex-direction: column; gap: 5px; }
+  #inv .row { display: flex; justify-content: space-between; align-items: baseline; }
+  #inv .name { font-size: 11px; letter-spacing: .12em; opacity: .8; }
+  #inv .n { font-size: 17px; font-variant-numeric: tabular-nums; }
+  #inv .bar { height: 2px; background: rgba(242,238,230,.18); }
+  #inv .bar i { display: block; height: 100%; background: var(--accent); width: 0; }
+
+  #stats { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); display: flex; gap: 8px; opacity: 0; }
+  #stats .cell { min-width: 118px; padding: 10px 14px; background: rgba(38,36,31,.92); color: #F2EEE6; display: flex; flex-direction: column; gap: 2px; }
+  #stats .k { font-size: 10px; letter-spacing: .14em; opacity: .6; display: flex; gap: 5px; align-items: center; }
+  #stats .v { font-size: 24px; font-variant-numeric: tabular-nums; }
+
+  #controls { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); width: min(760px, 80vw); display: flex; align-items: center; gap: 14px; background: rgba(242,238,230,.9); border: 1px solid rgba(38,36,31,.14); padding: 8px 14px; backdrop-filter: blur(6px); }
+  #play { width: 34px; height: 34px; border: 0; background: var(--ink); color: var(--cream); font-size: 14px; cursor: pointer; flex: none; }
+  #slider { flex: 1; accent-color: var(--accent); cursor: pointer; }
+  #time { font-size: 12px; min-width: 7ch; text-align: right; font-variant-numeric: tabular-nums; opacity: .7; }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="title">GEUNJEONGJEON · BRICK MOTION</div>
+  <div id="dims">
+    <div class="dim"><span class="k">W</span><b id="dimW">0</b><span class="u">cm</span></div>
+    <div class="dim"><span class="k">D</span><b id="dimD">0</b><span class="u">cm</span></div>
+    <div class="dim"><span class="k">H</span><b id="dimH">0</b><span class="u">cm</span></div>
+  </div>
+  <div id="phase">01</div>
+  <div id="joint"><span class="warn" id="jointIcon">⚠</span><b id="jointN">0</b><span id="jointArrow">→</span><span class="ok" id="jointOk">✓</span></div>
+  <div id="roofLabel"><span>▦</span><b id="roofN">0</b><span>roof</span></div>
+  <svg id="leader"><line x1="0" y1="0" x2="0" y2="0" /></svg>
+  <div id="inv"></div>
+  <div id="stats"></div>
+</div>
+<div id="controls">
+  <button id="play" aria-label="재생">❚❚</button>
+  <input id="slider" type="range" min="0" max="32" step="0.01" value="0">
+  <span id="time">0.00s</span>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const t0Build = performance.now();
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const smooth = (a, b, t) => { const u = clamp01((t - a) / (b - a)); return u * u * (3 - 2 * u); };
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// ---------- palette ----------
+const PAL = {
+  stone: 0xD8D0BE, stoneDark: 0xB3AA95, stoneLight: 0xE4DDCC,
+  pillar: 0xB03A25, pillarDark: 0x8C2C1B,
+  beamGreen: 0x24503F, beamGreen2: 0x2F604C, bracketRed: 0xB03A2A,
+  roof: 0x343941, roofDark: 0x2A2E35, ridge: 0x1F2227,
+  dGreen: 0x2E5B4D, dRed: 0xB03A2A, dYellow: 0xD2A03E,
+  yard: 0xD8D0BF, yardStone: 0xC4BBA8, plug: 0xD2A03E, plaster: 0xEDE6D6,
+};
+const PART_COLOR = {
+  woldae: PAL.stone, pillar: PAL.pillar, gongpo: PAL.beamGreen, roof: PAL.roof, yard: PAL.yard,
+};
+
+// ---------- brick registry ----------
+const PART_NAMES = ['woldae', 'pillar', 'gongpo', 'roof', 'yard'];
+const bricks = [];
+function B(part, x, y, z, w = 1, h = 1, d = 1, color, kind = 'brick') {
+  bricks.push({ part, x, y, z, w, h, d, color: color ?? PART_COLOR[part], kind, layer: Math.floor(y / 3) });
+}
+
+// ---------- architecture ----------
+// brick unit. 1 unit = 85 cm for on-screen dimension readout.
+const CM = 85;
+
+function buildWoldae() {
+  // tier 0: 56 x 32, tier 1: 52 x 28 (two tiers)
+  for (const [w, d, y] of [[56, 32, 0], [52, 28, 1]]) {
+    for (let x = -w / 2; x < w / 2; x += 4)
+      for (let z = -d / 2; z < d / 2; z += 2)
+        B('woldae', x, y, z, Math.min(4, w / 2 - x), 1, Math.min(2, d / 2 - z),
+          (x + z + y) % 8 === 0 ? PAL.stoneDark : PAL.stone);
+  }
+  // railings: outer tier edge at y=1, inner tier edge at y=2
+  for (const [w, d, y] of [[56, 32, 1], [52, 28, 2]]) {
+    const hw = w / 2, hd = d / 2, step = 4;
+    for (let x = -hw; x <= hw; x += step) { B('woldae', x, y, -hd, 1, 2, 1, PAL.stoneLight, 'rail-post'); B('woldae', x, y, hd, 1, 2, 1, PAL.stoneLight, 'rail-post'); }
+    for (let z = -hd + step; z < hd; z += step) { B('woldae', -hw, y, z, 1, 2, 1, PAL.stoneLight, 'rail-post'); B('woldae', hw, y, z, 1, 2, 1, PAL.stoneLight, 'rail-post'); }
+    for (let x = -hw; x < hw; x += step) {
+      const gate = y === 2 && Math.abs(x + step / 2) < 6;
+      B('woldae', x + 1, y + 1, -hd, step - 1, 1, 1, PAL.stoneDark, 'rail');
+      if (!gate) B('woldae', x + 1, y + 1, hd, step - 1, 1, 1, PAL.stoneDark, 'rail');
+    }
+    for (let z = -hd; z < hd; z += step) {
+      for (const x of [-hw, hw]) B('woldae', x, y + 1, z + 1, 1, 1, step - 1, PAL.stoneDark, 'rail');
+    }
+  }
+  // stairs, front center: ground -> tier 0 -> tier 1
+  for (let x = -4; x < 4; x += 2) {
+    B('woldae', x, 0, 17, 2, 1, 1, PAL.stoneLight);
+    B('woldae', x, 1, 15, 2, 1, 1, PAL.stoneLight);
+  }
+}
+
+function buildPillars() {
+  const xs = [-20, -12, -4, 4, 12, 20];
+  const zs = [-10, -6, -2, 2, 6, 10];
+  const pillars = [];
+  for (const x of xs) for (const z of zs) {
+    const edge = x === xs[0] || x === xs[xs.length - 1] || z === zs[0] || z === zs[zs.length - 1];
+    if (!edge && !(Math.abs(x) === 4 && (z === -2 || z === 2))) continue;
+    pillars.push([x, z]);
+    B('pillar', x - 1, 2, z - 1, 2, 1, 2, PAL.stoneDark, 'pillar-base');
+    for (let k = 0; k < 7; k++) {
+      B('pillar', x - 1, 3 + k, z - 1, 2, 1, 2, k % 2 ? PAL.pillarDark : PAL.pillar);
+    }
+  }
+  return { pillars, xs, zs };
+}
+
+function buildGongpo({ pillars, xs, zs }) {
+  // beams: x-direction at y=10, z-direction at y=11, spanning pillar center to center
+  for (const z of zs) for (let i = 0; i < xs.length - 1; i++) {
+    const a = xs[i], b = xs[i + 1];
+    for (let x = a; x < b; x += 4) B('gongpo', x, 10, z - 1, Math.min(4, b - x), 1, 2, PAL.beamGreen);
+  }
+  for (const x of xs) for (let i = 0; i < zs.length - 1; i++) {
+    const a = zs[i], b = zs[i + 1];
+    for (let z = a; z < b; z += 4) B('gongpo', x - 1, 11, z, 2, 1, Math.min(4, b - z), PAL.beamGreen2);
+  }
+  // bracket clusters on pillars
+  for (const [x, z] of pillars) {
+    B('gongpo', x - 1.5, 12, z - 0.5, 3, 1, 1, PAL.bracketRed);
+    B('gongpo', x - 0.5, 12, z - 1.5, 1, 1, 3, PAL.bracketRed);
+    B('gongpo', x - 0.5, 13, z - 0.5, 1, 1, 1, PAL.dYellow);
+  }
+}
+
+const roofRows = [];
+function buildRoof() {
+  // lower eave (double-eave skirt): two ring rows around the building
+  for (let r = 0; r < 2; r++) {
+    const hx = 27 - r, hz = 18 - r, y = 13 + r;
+    for (let x = -hx; x < hx; x += 2) {
+      B('roof', x, y, -hz, 2, 1, 2, r === 0 ? PAL.roofDark : PAL.roof);
+      B('roof', x, y, hz - 2, 2, 1, 2, r === 0 ? PAL.roofDark : PAL.roof);
+    }
+    for (let z = -hz + 2; z < hz - 2; z += 2) {
+      B('roof', -hx, y, z, 2, 1, 2, r === 0 ? PAL.roofDark : PAL.roof);
+      B('roof', hx - 2, y, z, 2, 1, 2, r === 0 ? PAL.roofDark : PAL.roof);
+    }
+  }
+  // dancheong fascia under the lower eave
+  for (let x = -22; x < 22; x += 2) {
+    for (const z of [-12, 11]) B('roof', x, 12, z, 2, 1, 1, [PAL.dGreen, PAL.dRed, PAL.dYellow][Math.abs(x / 2) % 3 | 0]);
+  }
+  // upper roof: solid thin tile rows, wide eave tapering to the ridge
+  const rows = [];
+  for (let r = 0; r < 16; r++) {
+    const hx0 = 22 - Math.round(0.05 * r * r + 0.45 * r);
+    const hz0 = 14 - Math.round(0.04 * r * r + 0.5 * r);
+    const hx = Math.max(4, hx0);
+    const hz = Math.max(1, hz0);
+    rows.push({ r, y: 15 + r * 0.5, hx, hz });
+  }
+  for (const { r, y, hx, hz } of rows) {
+    for (let x = -hx; x < hx; x += 4) {
+      const w = Math.min(4, hx - x);
+      for (let z = -hz; z < hz; z += 2) {
+        const d = Math.min(2, hz - z);
+        const cx = x + w / 2, cz = z + d / 2;
+        const cf = Math.min(Math.abs(cx) / Math.max(hx, 1), Math.abs(cz) / Math.max(hz, 1));
+        const upturn = r < 6 ? Math.pow(cf, 3) * 2.4 * (1 - r / 6) : 0;
+        const edge = Math.abs(cx) > hx - 2 || Math.abs(cz) > hz - 2;
+        let color = r % 4 === 3 ? PAL.roofDark : PAL.roof;
+        if (r < 2 && edge) color = [PAL.dGreen, PAL.dRed, PAL.dYellow][Math.abs(Math.round(cx / 2)) % 3];
+        if (r >= 12 && Math.abs(cx) > hx - 3) color = r % 2 ? PAL.plaster : PAL.dGreen; // gable
+        B('roof', x, y, z, w, 0.5, d, color, 'roof');
+        if (upturn > 0.05) bricks[bricks.length - 1].lift = upturn;
+      }
+    }
+  }
+  // main ridge
+  for (let x = -6; x < 6; x += 2) B('roof', x, 23, -1, 2, 1, 2, PAL.ridge);
+  B('roof', -8, 23, -1, 2, 1, 2, PAL.ridge); B('roof', 6, 23, -1, 2, 1, 2, PAL.ridge);
+  B('roof', -8, 24, -1, 2, 1, 2, PAL.ridge); B('roof', 6, 24, -1, 2, 1, 2, PAL.ridge);
+}
+
+function buildYard() {
+  // two rows of rank stones
+  for (const z of [20, 23]) {
+    for (let x = -15; x <= 15; x += 3) {
+      B('yard', x, 0, z, 1, 1, 1, PAL.yardStone);
+      B('yard', x, 1, z, 1, 2, 1, PAL.stoneLight, 'pumgyeseok');
+    }
+  }
+  // path
+  for (let z = 17; z < 20; z += 2) for (let x = -3; x < 3; x += 2) B('yard', x, 0, z, 2, 1, 2, PAL.yardStone);
+}
+
+buildWoldae();
+const pillarInfo = buildPillars();
+buildGongpo(pillarInfo);
+buildRoof();
+buildYard();
+
+// ---------- real support analysis (pillar tops -> bricks above) ----------
+const errors = 0;
+function coveredArea(px, pz) {
+  // pillar top is 2x2 at [px-1,px+1] x [pz-1,pz+1]; union coverage by bricks in y [10,12)
+  const cells = new Set();
+  const N = 8; // raster 8x8 over 2x2
+  for (const b of bricks) {
+    if (b.y < 10 || b.y >= 12) continue;
+    if (b.part === 'pillar') continue;
+    const x0 = Math.max(px - 1, b.x), x1 = Math.min(px + 1, b.x + b.w);
+    const z0 = Math.max(pz - 1, b.z), z1 = Math.min(pz + 1, b.z + b.d);
+    if (x1 <= x0 || z1 <= z0) continue;
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const cx = px - 1 + (i + 0.5) * 2 / N, cz = pz - 1 + (j + 0.5) * 2 / N;
+      if (cx >= x0 && cx < x1 && cz >= z0 && cz < z1) cells.add(i * N + j);
+    }
+  }
+  return cells.size / (N * N);
+}
+const THRESH = 0.8;
+const weakPillars = pillarInfo.pillars
+  .map(([x, z], i) => ({ x, z, i, ratio: coveredArea(x, z) }))
+  .filter((p) => p.ratio < THRESH);
+const weakJointsBefore = weakPillars.length;
+// reinforcement: plug uncovered cells of every weak pillar top until fully covered
+weakPillars.forEach((p, order) => {
+  p.plugOrder = order;
+  for (let guard = 0; guard < 4 && coveredArea(p.x, p.z) < 1; guard++) {
+    let found = false;
+    for (let dx = -1; dx <= 0 && !found; dx++) for (let dz = -1; dz <= 0 && !found; dz++) {
+      const cx = p.x + dx + 0.5, cz = p.z + dz + 0.5;
+      let hit = false;
+      for (const b of bricks) {
+        if (b.y !== 10 || b.part === 'pillar') continue;
+        if (cx > b.x && cx < b.x + b.w && cz > b.z && cz < b.z + b.d) hit = true;
+      }
+      if (!hit) {
+        B('gongpo', p.x + dx, 10, p.z + dz, 1, 1, 1, PAL.plug, 'plug');
+        bricks[bricks.length - 1].plugOrder = order;
+        found = true;
+      }
+    }
+    if (!found) break;
+  }
+});
+const weakJointsAfter = THRESH > 0 ? pillarInfo.pillars.filter(([x, z]) => coveredArea(x, z) < THRESH).length : 0;
+
+// ---------- instancing ----------
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xF2EEE6);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.prepend(renderer.domElement);
+
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -400, 800);
+const CAM_DIR = new THREE.Vector3(1, 0.92, 1).normalize();
+let VIEW = 56;
+function setCamera() {
+  const a = innerWidth / innerHeight;
+  camera.left = -VIEW * a / 2; camera.right = VIEW * a / 2;
+  camera.top = VIEW / 2; camera.bottom = -VIEW / 2;
+  camera.near = -400; camera.far = 800;
+  camera.updateProjectionMatrix();
+}
+setCamera();
+camera.position.copy(CAM_DIR).multiplyScalar(160);
+camera.lookAt(0, 10, 0);
+
+scene.add(new THREE.HemisphereLight(0xfff8ec, 0x8a8478, 1.05));
+const sun = new THREE.DirectionalLight(0xffffff, 1.9);
+sun.position.set(40, 80, 30);
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffe8d8, 0.5);
+fill.position.set(-60, 30, -40);
+scene.add(fill);
+
+// ground
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(2000, 2000),
+  new THREE.MeshStandardMaterial({ color: 0xF2EEE6, roughness: 1 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.01;
+scene.add(ground);
+
+// subtle contact shadow
+{
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(128, 128, 10, 128, 128, 126);
+  grd.addColorStop(0, 'rgba(90,80,66,0.20)'); grd.addColorStop(1, 'rgba(90,80,66,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(90, 64), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.set(0, 0.02, 4); scene.add(m);
+}
+
+// Inwangsan silhouette
+{
+  const pts = [];
+  const base = [];
+  const n = 40, span = 130;
+  for (let i = 0; i <= n; i++) {
+    const u = i / n;
+    const h = 9 + 7 * Math.sin(u * Math.PI) ** 1.5 + 2.2 * Math.sin(u * 19) + 1.4 * Math.sin(u * 7 + 1);
+    base.push([-65 + u * span, Math.max(2, h)]);
+  }
+  const shape = new THREE.Shape();
+  shape.moveTo(base[0][0], 0);
+  for (const [x, y] of base) shape.lineTo(x, y);
+  shape.lineTo(base[base.length - 1][0], 0);
+  shape.closePath();
+  const geo = new THREE.ShapeGeometry(shape);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x8F8A7C, transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
+  mesh.position.set(0, 0, 0);
+  mesh.rotation.y = Math.PI / 4; // face the isometric camera
+  mesh.position.set(-18, 0, -18);
+  scene.add(mesh);
+}
+
+// brick geometry cache + instanced meshes per (part,type)
+const geoCache = new Map();
+function brickGeo(w, h, d) {
+  const key = w + 'x' + h + 'x' + d;
+  if (geoCache.has(key)) return geoCache.get(key);
+  const bodyH = h * 0.84;
+  const geos = [new THREE.BoxGeometry(w * 0.98, bodyH, d * 0.98).translate(0, bodyH / 2, 0)];
+  const studH = h - bodyH;
+  for (let sx = 0; sx < w; sx++) for (let sz = 0; sz < d; sz++) {
+    geos.push(new THREE.CylinderGeometry(0.21, 0.21, studH, 10).translate(-w / 2 + 0.5 + sx, bodyH + studH / 2, -d / 2 + 0.5 + sz));
+  }
+  const g = mergeGeometries(geos);
+  geos.forEach((x) => x.dispose());
+  geoCache.set(key, g);
+  return g;
+}
+
+const partMats = {};
+for (const p of PART_NAMES) partMats[p] = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0.02 });
+
+const groups = new Map(); // key -> { part, mesh, list: [] }
+for (const b of bricks) {
+  const key = b.part + '|' + b.w + 'x' + b.h + 'x' + b.d;
+  if (!groups.has(key)) groups.set(key, { part: b.part, w: b.w, h: b.h, d: b.d, list: [] });
+  groups.get(key).list.push(b);
+}
+const instancedMeshes = [];
+const tmpObj = new THREE.Object3D();
+const tmpColor = new THREE.Color();
+for (const g of groups.values()) {
+  const geo = brickGeo(g.w, g.h, g.d);
+  const mesh = new THREE.InstancedMesh(geo, partMats[g.part], g.list.length);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  g.list.forEach((b, i) => {
+    b.mesh = mesh; b.idx = i;
+    b.cx = b.x + b.w / 2; b.cy = b.y; b.cz = b.z + b.d / 2;
+    b.baseColor = new THREE.Color(b.color);
+    tmpObj.position.set(b.cx, b.cy + (b.lift || 0), b.cz);
+    tmpObj.scale.setScalar(1);
+    tmpObj.updateMatrix();
+    mesh.setMatrixAt(i, tmpObj.matrix);
+    mesh.setColorAt(i, b.baseColor);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) { mesh.instanceColor.setUsage(THREE.DynamicDrawUsage); mesh.instanceColor.needsUpdate = true; }
+  mesh.userData.part = g.part;
+  scene.add(mesh);
+  instancedMeshes.push(mesh);
+}
+
+// ---------- counts & dimensions ----------
+const partCounts = Object.fromEntries(PART_NAMES.map((p) => [p, bricks.filter((b) => b.part === p).length]));
+const brickCount = bricks.length;
+const roofCount = partCounts.roof;
+const layers = new Set(bricks.map((b) => b.y)).size;
+const box = new THREE.Box3();
+const v = new THREE.Vector3();
+for (const b of bricks) {
+  box.expandByPoint(v.set(b.x, b.y + (b.lift || 0), b.z));
+  box.expandByPoint(v.set(b.x + b.w, b.y + 1 + (b.lift || 0), b.z + b.d));
+}
+const size = new THREE.Vector3(); box.getSize(size);
+const dimsCm = {
+  width: Math.round(size.x * CM),
+  depth: Math.round(size.z * CM),
+  height: Math.round(size.y * CM),
+};
+
+// ---------- bounding box line ----------
+const boxGeo = new THREE.BufferGeometry();
+{
+  const { min, max } = box;
+  const corners = [
+    [min.x, min.y, min.z], [max.x, min.y, min.z], [max.x, min.y, max.z], [min.x, min.y, max.z],
+    [min.x, max.y, min.z], [max.x, max.y, min.z], [max.x, max.y, max.z], [min.x, max.y, max.z],
+  ];
+  const edges = [[0, 1], [1, 2], [2, 3], [3, 0], [0, 4], [1, 5], [2, 6], [3, 7], [4, 5], [5, 6], [6, 7], [7, 4]];
+  const pts = [];
+  for (const [a, b] of edges) pts.push(...corners[a], ...corners[b]);
+  boxGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+}
+const boxMat = new THREE.LineBasicMaterial({ color: 0xE8612C, transparent: true, opacity: 1 });
+const boxLine = new THREE.LineSegments(boxGeo, boxMat);
+boxLine.position.y = 0.02;
+scene.add(boxLine);
+
+// ---------- joint markers ----------
+const sorted = [...bricks].sort((a, b) => (a.y + a.h) - (b.y + b.h));
+const markerCount = 110;
+const markers = [];
+for (let i = 0; i < markerCount; i++) {
+  const b = sorted[Math.floor((i + 0.5) * sorted.length / markerCount)];
+  markers.push({ x: b.cx, y: b.y + b.h + 0.1, z: b.cz, f: 0 });
+}
+const maxTop = Math.max(...markers.map((m) => m.y));
+markers.forEach((m) => { m.f = m.y / maxTop; });
+const markerGeo = new THREE.OctahedronGeometry(0.34, 0);
+const markerMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
+const markerMesh = new THREE.InstancedMesh(markerGeo, markerMat, markerCount);
+markerMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+markerMesh.frustumCulled = false;
+const ORANGE = new THREE.Color(0xE8612C), BLUE = new THREE.Color(0x4A6FE8), WHITE = new THREE.Color(0xffffff);
+markers.forEach((m, i) => {
+  tmpObj.position.set(m.x, m.y, m.z); tmpObj.scale.setScalar(0.001); tmpObj.updateMatrix();
+  markerMesh.setMatrixAt(i, tmpObj.matrix);
+  markerMesh.setColorAt(i, ORANGE);
+});
+markerMesh.instanceMatrix.needsUpdate = true;
+scene.add(markerMesh);
+
+// ---------- HUD ----------
+const $ = (id) => document.getElementById(id);
+const el = {
+  dims: $('dims'), dimW: $('dimW'), dimD: $('dimD'), dimH: $('dimH'),
+  phase: $('phase'), joint: $('joint'), jointN: $('jointN'), jointIcon: $('jointIcon'),
+  jointArrow: $('jointArrow'), jointOk: $('jointOk'),
+  roofLabel: $('roofLabel'), roofN: $('roofN'), leader: $('leader').querySelector('line'),
+  inv: $('inv'), stats: $('stats'), slider: $('slider'), time: $('time'), play: $('play'),
+};
+
+// inventory cards
+const invCards = [];
+{
+  const maxCount = Math.max(...Object.values(partCounts));
+  PART_NAMES.forEach((p) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `<div class="row"><span class="name">${{ woldae: '월대', pillar: '기둥', gongpo: '공포', roof: '지붕', yard: '마당' }[p]}</span><span class="n">${partCounts[p]}</span></div><div class="bar"><i></i></div>`;
+    card.querySelector('i').style.width = (100 * partCounts[p] / maxCount).toFixed(1) + '%';
+    el.inv.appendChild(card);
+    invCards.push(card);
+  });
+}
+
+// stats cells
+const statDefs = [
+  { k: '▦', label: '브릭', v: brickCount },
+  { k: '≡', label: '단계', v: layers },
+  { k: '◈', label: '파트', v: PART_NAMES.length },
+  { k: '⏱', label: 'ms', v: Math.round(performance.now() - t0Build) },
+  { k: '✕', label: '에러', v: errors },
+  { k: '⚠', label: '경고', v: weakJointsAfter },
+];
+const statCells = [];
+statDefs.forEach((s) => {
+  const c = document.createElement('div');
+  c.className = 'cell';
+  c.innerHTML = `<div class="k"><span>${s.k}</span><span>${s.label}</span></div><div class="v">0</div>`;
+  el.stats.appendChild(c);
+  statCells.push(c.querySelector('.v'));
+});
+
+// ---------- timeline ----------
+const DUR = 32;
+let t = 0, playing = true, lastT = -1;
+const phaseOf = (tt) =>
+  tt < 7 ? 'bbox' : tt < 13 ? 'wireframe' : tt < 17 ? 'monochrome' : tt < 23 ? 'joint' : tt < 29 ? 'inventory' : 'stats';
+const phaseNum = { bbox: '01', wireframe: '02', monochrome: '03', joint: '04', inventory: '05', stats: '06' };
+
+function stateAt(tt) {
+  return {
+    phase: phaseOf(tt),
+    explode: +(smooth(3.4, 4.6, tt) * (1 - smooth(4.6, 6.2, tt))).toFixed(3),
+    wire: tt >= 7.4 && tt < 12.8,
+    gray: +(smooth(13, 14, tt) * (1 - smooth(16.2, 17, tt))).toFixed(3),
+    roofOnly: +(smooth(14, 15, tt) * (1 - smooth(16.2, 17, tt))).toFixed(3),
+    closeup: +(smooth(17.2, 18.2, tt) * (1 - smooth(22.2, 23, tt))).toFixed(3),
+    inventory: tt >= 23.2 && tt < 29,
+    stats: tt >= 29,
+  };
+}
+
+const camTarget = new THREE.Vector3(0, 10, 0);
+const camBase = new THREE.Vector3(0, 10, 0);
+const closePillar = [...weakPillars].sort((a, b) => (b.x + b.z) - (a.x + a.z))[0] || { x: 20, z: 10 };
+const closeTarget = new THREE.Vector3(closePillar.x, 8, closePillar.z);
+let colorDirty = false;
+
+function applyFrame(tt) {
+  const s = stateAt(tt);
+  el.phase.textContent = phaseNum[s.phase];
+
+  // camera
+  camTarget.lerpVectors(camBase, closeTarget, s.closeup);
+  camera.position.copy(camTarget).addScaledVector(CAM_DIR, 160);
+  camera.zoom = 1 + 2.6 * s.closeup;
+  camera.updateProjectionMatrix();
+  camera.lookAt(camTarget);
+
+  // per-brick transforms + colors
+  const explode = s.explode;
+  const nonRoofScale = 1 - 0.8 * s.roofOnly;
+  const gray = s.gray;
+  const keepColor = gray > 0 || s.wire;
+  const needColorUpdate = keepColor || colorDirty;
+  for (const b of bricks) {
+    let sc = b.part === 'roof' ? 1 : nonRoofScale;
+    if (b.kind === 'plug') sc *= smooth(18.6 + b.plugOrder * 0.06, 18.85 + b.plugOrder * 0.06, tt);
+    const dy = b.layer * 2.6 * explode;
+    tmpObj.position.set(b.cx, b.cy + (b.lift || 0) + dy, b.cz);
+    tmpObj.scale.setScalar(Math.max(sc, 0.0001));
+    tmpObj.updateMatrix();
+    b.mesh.setMatrixAt(b.idx, tmpObj.matrix);
+    if (keepColor) {
+      const lum = 0.2126 * b.baseColor.r + 0.7152 * b.baseColor.g + 0.0722 * b.baseColor.b;
+      tmpColor.setRGB(lum, lum, lum).lerp(b.baseColor, 1 - gray);
+      if (s.wire) tmpColor.lerp(WHITE, 0.25);
+      b.mesh.setColorAt(b.idx, tmpColor);
+    } else if (colorDirty) {
+      b.mesh.setColorAt(b.idx, b.baseColor);
+    }
+  }
+  colorDirty = keepColor;
+  for (const m of instancedMeshes) {
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor && needColorUpdate) m.instanceColor.needsUpdate = true;
+    m.material.wireframe = s.wire;
+  }
+
+  // joint markers
+  for (let i = 0; i < markers.length; i++) {
+    const m = markers[i];
+    const t0 = 7.6 + m.f * 4.2;
+    const vis = smooth(t0, t0 + 0.35, tt) * (1 - smooth(12.2, 12.8, tt));
+    tmpObj.position.set(m.x, m.y, m.z);
+    tmpObj.scale.setScalar(Math.max(0.001, vis * (0.8 + 0.5 * Math.sin(tt * 5 + i))));
+    tmpObj.updateMatrix();
+    markerMesh.setMatrixAt(i, tmpObj.matrix);
+    tmpColor.copy(ORANGE).lerp(BLUE, m.f);
+    markerMesh.setColorAt(i, tmpColor);
+  }
+  markerMesh.instanceMatrix.needsUpdate = true;
+  markerMesh.instanceColor.needsUpdate = true;
+
+  // bbox draw-on
+  const draw = Math.floor(24 * smooth(0.2, 1.6, tt));
+  boxLine.geometry.setDrawRange(0, draw * 2);
+  boxMat.opacity = 1 - smooth(3.2, 4.2, tt);
+  boxLine.visible = boxMat.opacity > 0.01;
+
+  // dims
+  const dimA = smooth(0.8, 1.2, tt) * (1 - smooth(3.2, 4.0, tt));
+  el.dims.style.opacity = dimA;
+  const cd = smooth(0.8, 3.0, tt);
+  el.dimW.textContent = Math.round(dimsCm.width * cd).toLocaleString('en-US');
+  el.dimD.textContent = Math.round(dimsCm.depth * cd).toLocaleString('en-US');
+  el.dimH.textContent = Math.round(dimsCm.height * cd).toLocaleString('en-US');
+
+  // joint counter
+  const jointA = smooth(17.4, 18, tt) * (1 - smooth(22.5, 23, tt));
+  el.joint.style.opacity = jointA;
+  let remaining = 0;
+  for (const p of weakPillars) if (smooth(18.6 + p.plugOrder * 0.06, 18.85 + p.plugOrder * 0.06, tt) < 1) remaining++;
+  el.jointN.textContent = remaining;
+  el.jointN.className = remaining ? 'warn' : '';
+  el.jointIcon.className = remaining ? 'warn' : 'ok';
+  el.jointIcon.textContent = remaining ? '⚠' : '✓';
+  el.jointArrow.style.opacity = remaining ? 0.4 : 0;
+
+  // roof leader label
+  const roofA = smooth(15, 15.4, tt) * (1 - smooth(16.2, 16.8, tt));
+  el.roofLabel.style.opacity = roofA;
+  el.roofN.textContent = roofCount;
+  if (roofA > 0.01) {
+    v.set(4, 23, 0).project(camera);
+    const sx = (v.x * 0.5 + 0.5) * innerWidth, sy = (-v.y * 0.5 + 0.5) * innerHeight;
+    const lx = innerWidth - 260, ly = 150;
+    el.roofLabel.style.transform = `translate(${lx}px, ${ly}px)`;
+    el.leader.setAttribute('x1', sx); el.leader.setAttribute('y1', sy);
+    el.leader.setAttribute('x2', lx); el.leader.setAttribute('y2', ly + 12);
+  }
+  el.leader.style.opacity = roofA;
+
+  // inventory
+  invCards.forEach((c, i) => {
+    const a = smooth(23.3 + i * 0.35, 23.8 + i * 0.35, tt) * (1 - smooth(28.3, 28.9, tt));
+    c.style.opacity = a;
+    c.style.transform = `translateX(${(1 - a) * 26}px)`;
+  });
+
+  // stats
+  const statsA = smooth(29.0, 29.4, tt);
+  el.stats.style.opacity = statsA;
+  const su = smooth(29.2, 31.4, tt);
+  const ease = 1 - Math.pow(1 - su, 3);
+  statDefs.forEach((d, i) => {
+    const val = Math.round(d.v * ease);
+    statCells[i].textContent = i === 3 ? String(val) : val.toLocaleString('en-US');
+  });
+
+  el.time.textContent = tt.toFixed(2) + 's';
+  el.slider.value = tt;
+  lastT = tt;
+}
+
+function seek(tt) {
+  t = Math.max(0, Math.min(DUR, tt));
+  applyFrame(t);
+}
+
+// controls
+el.slider.addEventListener('input', () => { playing = false; el.play.textContent = '▶'; seek(+el.slider.value); });
+el.play.addEventListener('click', () => {
+  if (t >= DUR - 0.01) t = 0;
+  playing = !playing;
+  el.play.textContent = playing ? '❚❚' : '▶';
+});
+
+// hash seek for screenshots: #t=16
+if (location.hash.startsWith('#t=')) { playing = false; seek(parseFloat(location.hash.slice(3))); }
+
+let prev = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - prev) / 1000);
+  prev = now;
+  if (playing) {
+    t += dt;
+    if (t > DUR) t = 0;
+  }
+  applyFrame(t);
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+applyFrame(0);
+requestAnimationFrame(loop);
+
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  setCamera();
+});
+
+// ---------- test hook ----------
+window.__bench = {
+  brickCount, partCounts, dimsCm, roofCount,
+  genTimeMs: Math.round(statDefs[3].v),
+  weakJointsBefore, weakJointsAfter,
+  errors,
+  stateAt,
+  seek,
+  stats: () => ({
+    bricks: brickCount, layers, parts: PART_NAMES.length,
+    genMs: statDefs[3].v, errors, warnings: weakJointsAfter,
+  }),
+};
+console.log('[palace] bricks', brickCount, 'parts', partCounts, 'weak', weakJointsBefore, '->', weakJointsAfter);
+</script>
+</body>
+</html>

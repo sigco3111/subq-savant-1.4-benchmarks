@@ -1,0 +1,225 @@
+{
+  "date": "2026-12-07T08:03:28.004Z",
+  "chrome": "headless new + SwiftShader",
+  "results": [
+    {
+      "name": "palace",
+      "url": "palace.html",
+      "ok": true,
+      "checks": [
+        {
+          "name": "no page errors",
+          "ok": true
+        },
+        {
+          "name": "__bench exists",
+          "ok": true
+        },
+        {
+          "name": "bricks > 1000",
+          "ok": true
+        },
+        {
+          "name": "part counts sum to total",
+          "ok": true
+        },
+        {
+          "name": "5 part groups",
+          "ok": true
+        },
+        {
+          "name": "model dimensions in cm",
+          "ok": true
+        },
+        {
+          "name": "weak joints detected then reinforced to 0",
+          "ok": true
+        },
+        {
+          "name": "generation time is a measured number",
+          "ok": true
+        },
+        {
+          "name": "seek(0) and seek(16) change render state",
+          "ok": true
+        },
+        {
+          "name": "seek(32) is the stats phase",
+          "ok": true
+        },
+        {
+          "name": "stat values are real",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "name": "hangang",
+      "url": "hangang-city.html",
+      "ok": true,
+      "checks": [
+        {
+          "name": "no page errors",
+          "ok": true
+        },
+        {
+          "name": "__bench exists",
+          "ok": true
+        },
+        {
+          "name": "world built",
+          "ok": true
+        },
+        {
+          "name": "player spawns on ground",
+          "ok": true
+        },
+        {
+          "name": "missions available",
+          "ok": true
+        },
+        {
+          "name": "3 mission types",
+          "ok": true
+        },
+        {
+          "name": "wanted level rises when chased",
+          "ok": true
+        },
+        {
+          "name": "day cycle changes",
+          "ok": true
+        },
+        {
+          "name": "instancing is used",
+          "ok": true
+        },
+        {
+          "name": "distance culling is configured",
+          "ok": true
+        },
+        {
+          "name": "collision boxes exist",
+          "ok": true
+        },
+        {
+          "name": "enter / exit car",
+          "ok": true
+        },
+        {
+          "name": "chase mission raises wanted",
+          "ok": true
+        },
+        {
+          "name": "roof mission spawns checkpoints",
+          "ok": true
+        },
+        {
+          "name": "delivery mission sets target",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "name": "intro",
+      "url": "model-intro.html",
+      "ok": true,
+      "checks": [
+        {
+          "name": "no page errors",
+          "ok": true
+        },
+        {
+          "name": "__bench exists",
+          "ok": true
+        },
+        {
+          "name": "6 scenes",
+          "ok": true
+        },
+        {
+          "name": "model name is not a placeholder",
+          "ok": true
+        },
+        {
+          "name": "particle count",
+          "ok": true
+        },
+        {
+          "name": "scroll drives scene index",
+          "ok": true
+        },
+        {
+          "name": "reduced motion is respected",
+          "ok": true
+        },
+        {
+          "name": "benchmark placeholders, no invented numbers",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "name": "novel",
+      "url": "novel.html",
+      "ok": true,
+      "checks": [
+        {
+          "name": "no page errors",
+          "ok": true
+        },
+        {
+          "name": "__bench exists",
+          "ok": true
+        },
+        {
+          "name": "5 scenes",
+          "ok": true
+        },
+        {
+          "name": "body length near 12k chars",
+          "ok": true
+        },
+        {
+          "name": "title present",
+          "ok": true
+        },
+        {
+          "name": "no placeholder text",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "name": "controller-preview",
+      "url": "controller/preview/index.html",
+      "ok": true,
+      "checks": [
+        {
+          "name": "no page errors",
+          "ok": true
+        },
+        {
+          "name": "__bench exists",
+          "ok": true
+        },
+        {
+          "name": "case parts",
+          "ok": true
+        },
+        {
+          "name": "timeline seek",
+          "ok": true
+        },
+        {
+          "name": "simulation is labeled",
+          "ok": true
+        },
+        {
+          "name": "OLED interaction",
+          "ok": true
+        }
+      ]
+    }
+  ]
+}

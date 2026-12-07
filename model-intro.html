@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SubQ Savant 1.4 · 생각이 형태가 되는 순간</title>
+<style>
+  :root {
+    --bg: #F3EFE7;
+    --ink: #201E1A;
+    --ink-soft: rgba(32,30,26,.6);
+    --accent: #E8612C;
+    --line: rgba(32,30,26,.16);
+    --serif: "Iowan Old Style", "Palatino", "Georgia", "Apple SD Gothic Neo", serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  :root.dark {
+    --bg: #121319;
+    --ink: #EDE8DD;
+    --ink-soft: rgba(237,232,221,.6);
+    --accent: #FF7A45;
+    --line: rgba(237,232,221,.18);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); transition: background .5s, color .5s; }
+  body { font-family: var(--serif); overflow-x: hidden; }
+  #gl { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+  #grain { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: .05; mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence baseFrequency='0.9' numOctaves='2'/></filter><rect width='160' height='160' filter='url(%23n)' opacity='0.6'/></svg>"); }
+  .dark #grain { mix-blend-mode: screen; opacity: .07; }
+  main { position: relative; z-index: 2; }
+  section { min-height: 100vh; display: flex; align-items: flex-end; padding: 8vh 8vw; }
+  .panel { max-width: 520px; padding: 26px 30px; background: color-mix(in srgb, var(--bg) 78%, transparent);
+    backdrop-filter: blur(6px); border: 1px solid var(--line); }
+  .label { font-family: var(--mono); font-size: 11px; letter-spacing: .28em; text-transform: uppercase; color: var(--accent); margin-bottom: 14px; display: flex; gap: 10px; align-items: center; }
+  .label::before { content: ""; width: 26px; height: 1px; background: var(--accent); display: inline-block; }
+  h1, h2 { font-weight: 500; line-height: 1.12; margin: 0 0 14px; letter-spacing: -.01em; }
+  h1 { font-size: clamp(34px, 5.4vw, 74px); }
+  h2 { font-size: clamp(26px, 3.4vw, 44px); }
+  p { font-size: clamp(14px, 1.25vw, 17px); line-height: 1.75; color: var(--ink-soft); margin: 0; }
+  .mono { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; color: var(--ink-soft); }
+  .accent { color: var(--accent); }
+  #hero { min-height: 100vh; align-items: center; justify-content: center; text-align: center; flex-direction: column; }
+  #hero .kicker { font-family: var(--mono); font-size: 12px; letter-spacing: .4em; color: var(--ink-soft); margin-bottom: 22px; }
+  #hero h1 { font-size: clamp(40px, 7vw, 96px); }
+  #hero .sub { font-size: clamp(15px, 1.5vw, 20px); color: var(--ink-soft); margin-top: 6px; }
+  #hero .scroll-hint { position: absolute; bottom: 5vh; left: 50%; transform: translateX(-50%); font-family: var(--mono); font-size: 11px; letter-spacing: .3em; color: var(--ink-soft); animation: bob 2.4s ease-in-out infinite; }
+  @keyframes bob { 0%,100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, 8px); } }
+  .stat-row { display: flex; gap: 26px; margin-top: 18px; flex-wrap: wrap; }
+  .stat { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; color: var(--ink-soft); }
+  .stat b { display: block; font-size: 20px; color: var(--ink); font-weight: 500; letter-spacing: .02em; }
+  #end { min-height: 110vh; align-items: center; justify-content: center; flex-direction: column; gap: 26px; text-align: center; }
+  .ask { width: min(680px, 86vw); border: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(8px); padding: 18px 22px; display: flex; align-items: center; gap: 14px; text-align: left; }
+  .ask .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; animation: pulse 3s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+  .ask .ph { flex: 1; color: var(--ink-soft); font-size: 15px; }
+  .ask .key { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); padding: 4px 8px; color: var(--ink-soft); }
+  footer { padding: 40px 8vw 60px; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; border-top: 1px solid var(--line); }
+  footer .mono { max-width: 420px; line-height: 1.7; }
+  #theme { position: fixed; top: 22px; right: 24px; z-index: 5; width: 42px; height: 42px; border-radius: 50%;
+    border: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--ink);
+    font-size: 16px; cursor: pointer; backdrop-filter: blur(6px); }
+  @media (max-width: 720px) {
+    section { padding: 6vh 6vw; }
+    .panel { padding: 20px; }
+    #hero .scroll-hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    #hero .scroll-hint, .ask .dot { animation: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="grain"></div>
+<button id="theme" aria-label="테마 전환">◐</button>
+
+<main>
+  <section id="hero">
+    <div class="kicker">SUBQ SAVANT 1.4</div>
+    <h1>생각이 형태가<br>되는 순간</h1>
+    <div class="sub">하나의 입자가 계속 모양을 바꾸며 이야기를 끌고 갑니다.</div>
+    <div class="scroll-hint">SCROLL ↓</div>
+  </section>
+
+  <section id="s-infer">
+    <div class="panel">
+      <div class="label">01 · 추론</div>
+      <h2>생각은 가지를 친다</h2>
+      <p>하나의 질문에서 출발한 입자가 가능성의 가지로 자라납니다. 수많은 경로 중 하나가 빛나며 답에 닿습니다.</p>
+    </div>
+  </section>
+
+  <section id="s-code">
+    <div class="panel">
+      <div class="label">02 · 코딩</div>
+      <h2>형태는 코드가 된다</h2>
+      <p>입자가 줄을 이루어 흘러내리고, 그 자리에서 실제로 동작하는 작은 인터페이스를 짓습니다.</p>
+    </div>
+  </section>
+
+  <section id="s-context">
+    <div class="panel">
+      <div class="label">03 · 긴 맥락</div>
+      <h2>수천 페이지가<br>한 점으로</h2>
+      <p>책 수천 권의 문장이 하나의 점으로 빨려 들어갑니다. 긴 문맥을 하나의 생각으로 붙잡습니다.</p>
+      <div class="stat-row">
+        <div class="stat"><b>1M</b>CONTEXT · 연출 개념값</div>
+        <div class="stat"><b>N/A</b>실측 벤치마크 자리표시자</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="s-agent">
+    <div class="panel">
+      <div class="label">04 · 에이전트</div>
+      <h2>여러 생각이<br>동시에, 하나로</h2>
+      <p>작업 노드들이 동시에 돌고, 그 결과가 다시 하나의 형태로 합쳐집니다.</p>
+    </div>
+  </section>
+
+  <section id="end">
+    <div class="label" style="justify-content:center">05 · 묻기</div>
+    <h2 style="text-align:center">SubQ Savant 1.4에게<br>물어보기</h2>
+    <div class="ask">
+      <span class="dot"></span>
+      <span class="ph">무엇이 궁금한가요?</span>
+      <span class="key">⏎</span>
+    </div>
+    <div class="mono">로컬 UI 데모 · 입력이 외부로 전송되지 않습니다</div>
+  </section>
+
+  <footer>
+    <div>
+      <div class="mono" style="color:var(--accent);margin-bottom:8px">SUBQ SAVANT 1.4</div>
+      <div class="mono">생각이 형태가 되는 순간 · 단일 페이지 데모</div>
+    </div>
+    <div class="mono">
+      모델 성능 수치와 벤치마크는 지어내지 않고 자리표시자(N/A)로 둡니다.<br>
+      입자 연출은 three.js, 스크롤 연출은 GSAP ScrollTrigger로 만들었습니다.
+    </div>
+  </footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const MODEL_NAME = 'SubQ Savant 1.4';
+const reducedQuery = matchMedia('(prefers-reduced-motion: reduce)');
+let reducedMotion = reducedQuery.matches;
+reducedQuery.addEventListener('change', (e) => { reducedMotion = e.matches; });
+
+// ------------------------------------------------------------ renderer
+const canvas = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+const scene = new THREE.Scene();
+const VIEW_H = 100;
+let VIEW_W = 160;
+const camera = new THREE.OrthographicCamera(-VIEW_W / 2, VIEW_W / 2, VIEW_H / 2, -VIEW_H / 2, -500, 500);
+camera.position.z = 100;
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  const aspect = innerWidth / innerHeight;
+  VIEW_W = VIEW_H * aspect;
+  camera.left = -VIEW_W / 2; camera.right = VIEW_W / 2; camera.top = VIEW_H / 2; camera.bottom = -VIEW_H / 2;
+  camera.updateProjectionMatrix();
+  buildAll(); // rebuild layouts for the new aspect
+}
+addEventListener('resize', resize);
+
+// ------------------------------------------------------------ particles
+const isMobile = () => Math.min(innerWidth, innerHeight) < 720;
+const N = isMobile() ? 4200 : 9000;
+
+const positions = new Float32Array(N * 3);
+const colors = new Float32Array(N * 3);
+const geo = new THREE.BufferGeometry();
+geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+function dotTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 1, 32, 32, 31);
+  grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(.55, 'rgba(255,255,255,.55)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+const pMat = new THREE.PointsMaterial({ size: 0.62, map: dotTexture(), transparent: true, depthWrite: false, vertexColors: true, opacity: .95 });
+const points = new THREE.Points(geo, pMat);
+scene.add(points);
+
+// ------------------------------------------------------------ theme
+let dark = false;
+const THEME = {
+  light: { ink: new THREE.Color(0x201E1A), accent: new THREE.Color(0xE8612C) },
+  dark: { ink: new THREE.Color(0xEDE8DD), accent: new THREE.Color(0xFF7A45) },
+};
+document.getElementById('theme').addEventListener('click', () => {
+  dark = !dark;
+  document.documentElement.classList.toggle('dark', dark);
+});
+
+// ------------------------------------------------------------ layout helpers
+const scenes = []; // {pos: Float32Array, tone: Float32Array}
+let cursor = 0;
+function beginScene() { scenes.push({ pos: new Float32Array(N * 3), tone: new Float32Array(N) }); cursor = 0; }
+function put(x, y, z, tone) {
+  if (cursor >= N) return;
+  const s = scenes[scenes.length - 1];
+  s.pos[cursor * 3] = x; s.pos[cursor * 3 + 1] = y; s.pos[cursor * 3 + 2] = z;
+  s.tone[cursor] = tone;
+  cursor++;
+}
+function fillRest(fn) { while (cursor < N) { const [x, y, z, tone] = fn(); put(x, y, z, tone); } }
+
+function sampleText(text, { size = 16, cx = 0, cy = 0, weight = 700, family = 'sans-serif', step = 3, tone = 0.12 } = {}) {
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d');
+  const fs = 120;
+  g.font = `${weight} ${fs}px ${family}`;
+  const w = Math.ceil(g.measureText(text).width) + 20;
+  c.width = w; c.height = fs * 1.6;
+  const g2 = c.getContext('2d');
+  g2.fillStyle = '#000';
+  g2.font = `${weight} ${fs}px ${family}`;
+  g2.textBaseline = 'middle';
+  g2.fillText(text, 10, c.height / 2);
+  const data = g2.getImageData(0, 0, c.width, c.height).data;
+  const pts = [];
+  for (let y = 0; y < c.height; y += step) for (let x = 0; x < c.width; x += step) {
+    if (data[(y * c.width + x) * 4 + 3] > 128) {
+      pts.push([cx + (x - c.width / 2) / fs * size, cy - (y - c.height / 2) / fs * size]);
+    }
+  }
+  for (let i = pts.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pts[i], pts[j]] = [pts[j], pts[i]]; }
+  return pts.map(([x, y]) => [x, y, (Math.random() - .5) * 1.6, tone]);
+}
+
+function linePoints(x0, y0, x1, y1, n, tone) {
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const t = i / Math.max(n - 1, 1);
+    pts.push([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, (Math.random() - .5) * 1.2, tone]);
+  }
+  return pts;
+}
+
+// ------------------------------------------------------------ scenes
+const H = (k) => k * VIEW_H / 100;
+function buildAll() {
+  scenes.length = 0;
+  const W = VIEW_W;
+  // 0 · hero: particle field + name assembled from particles
+  beginScene();
+  const heroText = sampleText('SUBQ', { size: H(21), cx: 0, cy: H(10), weight: 650, family: 'Georgia, serif', step: 2, tone: 0.05 });
+  const heroText2 = sampleText('SAVANT 1.4', { size: H(9), cx: 0, cy: H(-6), weight: 500, family: 'monospace', step: 2, tone: 0.55 });
+  const words = [...heroText, ...heroText2];
+  for (let i = 0; i < Math.floor(N * 0.62); i++) {
+    const p = words[Math.floor(Math.random() * words.length)];
+    put(p[0] + (Math.random() - .5), p[1] + (Math.random() - .5), p[2], p[3]);
+  }
+  fillRest(() => {
+    const a = Math.random() * Math.PI * 2, r = Math.pow(Math.random(), .6) * Math.min(W * .46, 72);
+    return [Math.cos(a) * r, Math.sin(a) * r * .55, (Math.random() - .5) * 8, Math.random() < .06 ? 0.9 : 0.12];
+  });
+
+  // 1 · inference: branching thought tree, one path glowing
+  beginScene();
+  const rootX = -W * .3, rootY = -H(32);
+  const branch = (x, y, ang, len, depth, glow) => {
+    const n = Math.max(3, Math.round(len * 1.5));
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      const px = x + Math.cos(ang) * len * t, py = y + Math.sin(ang) * len * t;
+      put(px + (Math.random() - .5), py + (Math.random() - .5), (Math.random() - .5) * 3, glow ? 0.95 : 0.12);
+    }
+    if (depth <= 0) return;
+    const ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len;
+    branch(ex, ey, ang - .5 - Math.random() * .25, len * .72, depth - 1, false);
+    branch(ex, ey, ang + .42 + Math.random() * .2, len * .75, depth - 1, glow);
+    branch(ex, ey, ang + (Math.random() - .5) * .1, len * .8, depth - 1, glow);
+  };
+  branch(rootX, rootY, Math.PI / 2 + .15, H(24), 5, true);
+  fillRest(() => {
+    const t = Math.random();
+    const a = Math.random() * Math.PI * 2, r = Math.random() * 2;
+    return [rootX + t * W * .5 + Math.cos(a) * r, rootY + t * H(55) + Math.sin(a) * r, (Math.random() - .5) * 4, 0.06];
+  });
+
+  // 2 · coding: flowing code lines building a small UI
+  beginScene();
+  const codeX = -W * .34, codeTop = H(32);
+  let yy = codeTop;
+  for (let l = 0; l < 26; l++) {
+    const indent = [0, 0, 1, 2, 2, 1, 3][l % 7] * 4;
+    const len = H(6) + Math.random() * W * .22;
+    const pts = linePoints(codeX + indent, yy, codeX + indent + len, yy, Math.max(4, Math.round(len * .9)), Math.random() < .12 ? .7 : 0.12);
+    for (const p of pts) put(p[0], p[1], p[2], p[3]);
+    yy -= H(2.4);
+    if (yy < -H(36)) break;
+  }
+  // small working UI panel (browser-like window)
+  const ux = W * .12, uy = -H(12), uw = W * .26, uh = H(34);
+  for (const p of linePoints(ux, uy, ux + uw, uy, Math.round(uw * 1.2), .45)) put(...p);
+  for (const p of linePoints(ux, uy + uh, ux + uw, uy + uh, Math.round(uw * 1.2), .45)) put(...p);
+  for (const p of linePoints(ux, uy, ux, uy + uh, Math.round(uh * 1.2), .45)) put(...p);
+  for (const p of linePoints(ux + uw, uy, ux + uw, uy + uh, Math.round(uh * 1.2), .45)) put(...p);
+  for (const p of linePoints(ux, uy + uh - H(6), ux + uw, uy + uh - H(6), Math.round(uw * 1.2), .25)) put(...p);
+  for (let k = 0; k < 4; k++) {
+    const bx = ux + H(4) + k * H(4), by = uy + uh - H(3);
+    for (const p of linePoints(bx, by, bx + H(2), by, 30, k === 3 ? .95 : .3)) put(...p);
+  }
+  for (let k = 0; k < 3; k++) {
+    const by = uy + uh - H(12) - k * H(5);
+    for (const p of linePoints(ux + H(4), by, ux + H(10) + Math.random() * uw * .5, by, 60, 0.2)) put(...p);
+  }
+  fillRest(() => [(Math.random() - .5) * W, (Math.random() - .5) * VIEW_H, (Math.random() - .5) * 6, 0.05]);
+
+  // 3 · long context: pages spiralling into a point
+  beginScene();
+  const cx = W * .08, cy = 0;
+  for (let i = 0; i < Math.floor(N * .8); i++) {
+    const u = Math.random();
+    const r = Math.pow(u, .55) * Math.min(W * .34, H(46));
+    const ang = r * .42 + Math.random() * .8;
+    const jitter = (1 - u) * 2 + .6;
+    put(cx + Math.cos(ang) * r + (Math.random() - .5) * jitter, cy + Math.sin(ang) * r * .62 + (Math.random() - .5) * jitter,
+      (Math.random() - .5) * 4, u < .1 ? .95 : 0.1 + u * .08);
+  }
+  // a few page-like rectangles drifting in
+  for (let k = 0; k < 5; k++) {
+    const px = cx - Math.min(W * .3, H(42)) + k * H(9), py = cy + H(18) + (k % 2) * H(9);
+    for (const p of linePoints(px, py, px + H(5), py, 30, .35)) put(...p);
+    for (const p of linePoints(px, py - H(6), px + H(5), py - H(6), 30, .35)) put(...p);
+    for (const p of linePoints(px, py, px, py - H(6), 30, .35)) put(...p);
+    for (const p of linePoints(px + H(5), py, px + H(5), py - H(6), 30, .35)) put(...p);
+  }
+  fillRest(() => [(Math.random() - .5) * W, (Math.random() - .5) * VIEW_H, (Math.random() - .5) * 10, 0.04]);
+
+  // 4 · agents: nodes orchestrated and merged
+  beginScene();
+  const nodes = [];
+  const nNodes = 7;
+  for (let k = 0; k < nNodes; k++) {
+    const a = (k / nNodes) * Math.PI * 2 - Math.PI / 2;
+    nodes.push([Math.cos(a) * Math.min(W * .3, H(38)), Math.sin(a) * H(30)]);
+  }
+  nodes.forEach(([nx, ny], k) => {
+    for (let i = 0; i < Math.floor(N * .05); i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.pow(Math.random(), .5) * H(4.4);
+      put(nx + Math.cos(a) * r, ny + Math.sin(a) * r, (Math.random() - .5) * 3, k === 0 ? .9 : .3);
+    }
+  });
+  for (let k = 0; k < nNodes; k++) {
+    const [ax, ay] = nodes[k], [bx, by] = nodes[(k + 1) % nNodes];
+    const pts = linePoints(ax, ay, bx, by, Math.floor(N * .025), k === 1 ? .8 : .12);
+    for (const p of pts) put(...p);
+  }
+  for (let k = 0; k < 5; k++) {
+    const [ax, ay] = nodes[k * 2 % nNodes], [bx, by] = nodes[(k * 3 + 1) % nNodes];
+    for (const p of linePoints(ax * .8, ay * .8, bx * .8, by * .8, Math.floor(N * .01), .08)) put(...p);
+  }
+  fillRest(() => {
+    const a = Math.random() * Math.PI * 2, r = Math.pow(Math.random(), .5) * Math.min(W * .36, H(44));
+    return [Math.cos(a) * r, Math.sin(a) * r * .7, (Math.random() - .5) * 8, 0.04];
+  });
+
+  // 5 · ending: everything gathers into an input box
+  beginScene();
+  const bw = Math.min(W * .6, H(70)), bh = H(14), by = -H(6);
+  const roundedRect = (x0, y0, x1, y1, r, step) => {
+    const pts = [];
+    const edges = [[x0 + r, y0, x1 - r, y0], [x1, y0 + r, x1, y1 - r], [x1 - r, y1, x0 + r, y1], [x0, y1 - r, x0, y0 + r]];
+    for (const [a, b, c, d] of edges) {
+      const n = Math.max(6, Math.round(Math.hypot(c - a, d - b) / step));
+      pts.push(...linePoints(a, b, c, d, n, .5));
+    }
+    for (const [qx, qy, start] of [[x1 - r, y0 + r, -Math.PI / 2], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, Math.PI / 2], [x0 + r, y0 + r, Math.PI]]) {
+      for (let i = 0; i <= 8; i++) {
+        const a = start + (i / 8) * Math.PI / 2;
+        pts.push([qx + Math.cos(a) * r, qy + Math.sin(a) * r, 0, .5]);
+      }
+    }
+    return pts;
+  };
+  for (const p of roundedRect(-bw / 2, by - bh / 2, bw / 2, by + bh / 2, H(4), 1)) put(...p);
+  for (const p of linePoints(-bw / 2 + H(6), by + H(1.6), -bw / 2 + H(6), by - H(1.6), 24, .95)) put(...p);
+  for (const p of linePoints(-bw / 2 + H(10), by + H(1), -bw / 2 + H(10) + W * .12, by + H(1), 90, .25)) put(...p);
+  for (const p of linePoints(-bw / 2 + H(10), by - H(1.8), -bw / 2 + H(10) + W * .07, by - H(1.8), 60, .15)) put(...p);
+  fillRest(() => {
+    const a = Math.random() * Math.PI * 2, r = Math.pow(Math.random(), .5) * Math.min(W * .4, H(40));
+    return [Math.cos(a) * r, Math.sin(a) * r * .5, (Math.random() - .5) * 6, 0.05];
+  });
+}
+
+// ------------------------------------------------------------ scroll -> scene morph
+let sceneFloat = 0;
+function scrollProgress() {
+  const max = document.documentElement.scrollHeight - innerHeight;
+  return max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
+}
+function sceneIndex() { return Math.min(5, Math.floor(scrollProgress() * 6 + 0.0001)); }
+
+// gsap section reveals (skipped when reduced motion)
+if (window.gsap && !reducedMotion) {
+  gsap.utils.toArray('section .panel, #end h2, #end .ask').forEach((el) => {
+    gsap.from(el, { y: 40, opacity: 0, duration: 1.1, ease: 'power3.out', scrollTrigger: { trigger: el, start: 'top 85%' } });
+  });
+}
+
+// ------------------------------------------------------------ mouse
+const mouse = { x: 0, y: 0, tx: 0, ty: 0, active: false };
+addEventListener('pointermove', (e) => {
+  mouse.tx = (e.clientX / innerWidth - .5) * 2;
+  mouse.ty = -(e.clientY / innerHeight - .5) * 2;
+  mouse.active = true;
+});
+
+// ------------------------------------------------------------ loop
+const posTarget = new Float32Array(N * 3);
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  const p = scrollProgress();
+  const sf = p * 6 - 0.5;
+  sceneFloat = Math.max(0, sf);
+  const i = Math.min(5, Math.floor(sceneFloat));
+  const j = Math.min(5, i + 1);
+  let t = sceneFloat - i;
+  t = t * t * (3 - 2 * t); // smooth
+  const A = scenes[i], B = scenes[j];
+  const theme = dark ? THEME.dark : THEME.light;
+  const bend = (sceneIndex() === 0) && !reducedMotion && mouse.active;
+  const mx = mouse.x * VIEW_W / 2, my = mouse.y * VIEW_H / 2;
+  const R = H(26);
+  for (let k = 0; k < N; k++) {
+    let x = A.pos[k * 3] + (B.pos[k * 3] - A.pos[k * 3]) * t;
+    let y = A.pos[k * 3 + 1] + (B.pos[k * 3 + 1] - A.pos[k * 3 + 1]) * t;
+    let z = A.pos[k * 3 + 2] + (B.pos[k * 3 + 2] - A.pos[k * 3 + 2]) * t;
+    const tone = A.tone[k] + (B.tone[k] - A.tone[k]) * t;
+    if (bend) {
+      const dx = x - mx, dy = y - my;
+      const d = Math.hypot(dx, dy);
+      if (d < R && d > 0.001) {
+        const push = Math.pow(1 - d / R, 2) * H(5);
+        x += dx / d * push; y += dy / d * push;
+      }
+    }
+    if (!reducedMotion) {
+      x += Math.sin(now * 0.0006 + k) * 0.18;
+      y += Math.cos(now * 0.0005 + k * 1.7) * 0.18;
+    }
+    posTarget[k * 3] = x; posTarget[k * 3 + 1] = y; posTarget[k * 3 + 2] = z;
+    tmpColor.copy(theme.ink).lerp(theme.accent, Math.min(1, tone));
+    colors[k * 3] = tmpColor.r; colors[k * 3 + 1] = tmpColor.g; colors[k * 3 + 2] = tmpColor.b;
+  }
+  positions.set(posTarget);
+  geo.attributes.position.needsUpdate = true;
+  geo.attributes.color.needsUpdate = true;
+  mouse.x += (mouse.tx - mouse.x) * Math.min(1, dt * 4);
+  mouse.y += (mouse.ty - mouse.y) * Math.min(1, dt * 4);
+  points.rotation.y = mouse.x * 0.06;
+  points.rotation.x = -mouse.y * 0.04;
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+const tmpColor = new THREE.Color();
+
+resize();
+requestAnimationFrame(frame);
+
+// ------------------------------------------------------------ test hook
+window.__bench = {
+  sceneCount: 6,
+  modelName: MODEL_NAME,
+  particles: N,
+  scrollTo: (p) => { const max = document.documentElement.scrollHeight - innerHeight; const el = document.documentElement; const prev = el.style.scrollBehavior; el.style.scrollBehavior = 'auto'; window.scrollTo(0, max * p); el.style.scrollBehavior = prev; },
+  seek: (p) => { const max = document.documentElement.scrollHeight - innerHeight; const el = document.documentElement; const prev = el.style.scrollBehavior; el.style.scrollBehavior = 'auto'; window.scrollTo(0, max * p); el.style.scrollBehavior = prev; },
+  sceneIndex,
+  reducedMotion: () => reducedMotion,
+  setReducedMotion: (v) => { reducedMotion = !!v; },
+  performancePlaceholders: true,
+};
+</script>
+</body>
+</html>

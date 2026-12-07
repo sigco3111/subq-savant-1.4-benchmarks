@@ -1,0 +1,1048 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>한강시 · Hangang City</title>
+<style>
+  :root { --ink:#e8eef2; --accent:#ff7a3d; --panel:rgba(10,14,20,.78); }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#0b0e13; color:var(--ink);
+    font-family:ui-monospace,"SF Mono",Menlo,"Apple SD Gothic Neo","Noto Sans KR",monospace; user-select:none; }
+  canvas { display:block; }
+  #hud { position:fixed; inset:0; pointer-events:none; }
+  #wanted { position:absolute; top:18px; left:22px; font-size:26px; letter-spacing:2px; color:#ff5a4d; text-shadow:0 0 12px rgba(255,90,77,.6); }
+  #wanted .off { color:rgba(232,238,242,.18); text-shadow:none; }
+  #mission { position:absolute; left:22px; bottom:22px; max-width:420px; background:var(--panel);
+    border-left:3px solid var(--accent); padding:10px 14px; font-size:13px; line-height:1.5; }
+  #mission b { color:var(--accent); font-size:14px; }
+  #mission .t { color:#9fb0bd; }
+  #hint { position:absolute; left:22px; bottom:150px; font-size:11px; color:#9fb0bd; line-height:1.6; opacity:.9; }
+  #mapWrap { position:absolute; top:18px; right:22px; width:190px; height:190px; border-radius:50%;
+    overflow:hidden; border:2px solid rgba(232,238,242,.25); background:rgba(10,14,20,.55); }
+  #minimap { width:100%; height:100%; }
+  #speedo { position:absolute; right:24px; bottom:22px; text-align:right; background:var(--panel);
+    padding:8px 14px; min-width:150px; }
+  #speedo .v { font-size:34px; font-weight:600; letter-spacing:1px; }
+  #speedo .u { font-size:11px; color:#9fb0bd; }
+  #speedo .m { font-size:11px; color:var(--accent); margin-top:2px; min-height:14px; }
+  #toast { position:absolute; left:50%; top:16%; transform:translateX(-50%); font-size:22px; letter-spacing:2px;
+    padding:10px 22px; background:var(--panel); border:1px solid rgba(255,122,61,.5); opacity:0; transition:opacity .25s; }
+  #start { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(8,10,14,.55);
+    backdrop-filter:blur(2px); pointer-events:none; transition:opacity .6s; }
+  #start .card { background:var(--panel); padding:22px 28px; border:1px solid rgba(232,238,242,.15); text-align:center; }
+  #start h1 { margin:0 0 6px; font-size:22px; letter-spacing:6px; color:var(--accent); }
+  #start p { margin:4px 0; font-size:12px; color:#9fb0bd; }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="wanted"></div>
+  <div id="mapWrap"><canvas id="minimap" width="380" height="380"></canvas></div>
+  <div id="speedo"><div class="v">0</div><div class="u">km/h</div><div class="m"></div></div>
+  <div id="mission"><b>한강시</b><br><span class="t">W/A/S/D 이동 · Shift 달리기 · Space 점프 · F 차량 탑승 · 마우스 드래그 시점 · E 미션 · R 복귀</span></div>
+  <div id="hint"></div>
+  <div id="toast"></div>
+</div>
+<div id="start"><div class="card"><h1>한강시</h1><p>오픈월드 · 미션 3종 · 수배 1~3</p><p>클릭 후 WASD 로 이동</p></div></div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ---------------------------------------------------------------- utils
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smoothstep = (a, b, t) => { const u = clamp((t - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const rng = mulberry32(20261207);
+const rr = (a, b) => a + rng() * (b - a);
+const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+
+// ---------------------------------------------------------------- setup
+const scene = new THREE.Scene();
+const fog = new THREE.Fog(0xbfd6e4, 140, 520);
+scene.fog = fog;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.prepend(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 900);
+camera.position.set(0, 12, 20);
+
+const hemi = new THREE.HemisphereLight(0xdfeaff, 0x6a6250, 1.0);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff2df, 1.6);
+sun.position.set(60, 120, 40);
+scene.add(sun);
+
+// ---------------------------------------------------------------- world constants
+const BLOCK = 40, PITCH = 54, ROADW = 14, N = 5; // blocks i,j in [-N, N-1]
+const RIVER = 22;                                   // river half width in z
+const WORLD = N * PITCH + PITCH;                    // ~324 half extent-ish
+const BRIDGES = [-81, 81];
+const colliders = [];   // {x0,z0,x1,z1,top,platformOnly}
+const ramps = [];       // {x0,x1,z0,z1,axis,h0,h1}
+const blocks = [];
+const buildingsData = [];
+
+const blockCenter = (i, j) => [i * PITCH, j * PITCH];
+const inRiver = (z) => Math.abs(z) < RIVER + 7;
+
+// ---------------------------------------------------------------- ground texture
+function makeGroundTexture() {
+  const S = 2048, ext = N * PITCH + PITCH * 1.5; // half extent in world units
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  const px = (v) => (v + ext) / (2 * ext) * S;   // world -> pixel
+  const sz = (v) => v / (2 * ext) * S;           // world size -> pixel
+  g.fillStyle = '#77855f'; g.fillRect(0, 0, S, S);
+  // block pads
+  for (const b of blocks) {
+    g.fillStyle = b.park ? '#5f7a4e' : (b.downtown ? '#8b877c' : '#8f8b80');
+    g.fillRect(px(b.x - BLOCK / 2), px(b.z - BLOCK / 2), sz(BLOCK), sz(BLOCK));
+  }
+  // river
+  const rgrad = g.createLinearGradient(0, px(-RIVER), 0, px(RIVER));
+  rgrad.addColorStop(0, '#4d7086'); rgrad.addColorStop(.5, '#557d94'); rgrad.addColorStop(1, '#4d7086');
+  g.fillStyle = rgrad; g.fillRect(0, px(-RIVER), S, sz(RIVER * 2));
+  g.fillStyle = 'rgba(230,240,245,.35)'; g.fillRect(0, px(-RIVER), S, 2); g.fillRect(0, px(RIVER) - 2, S, 2);
+  // roads
+  g.fillStyle = '#3a3b40';
+  for (let i = -N; i <= N; i++) {
+    const x = i * PITCH + PITCH / 2;
+    g.fillRect(px(x - ROADW / 2), 0, sz(ROADW), S);
+    g.fillRect(0, px(x - ROADW / 2), S, sz(ROADW));
+  }
+  // lane dashes
+  g.fillStyle = 'rgba(240,235,210,.55)';
+  for (let i = -N; i <= N; i++) {
+    const x = i * PITCH + PITCH / 2;
+    for (let t = -ext; t < ext; t += 10) {
+      if (Math.abs(t) > RIVER) g.fillRect(px(t), px(x) - 1, sz(4), 2);
+      g.fillRect(px(x) - 1, px(t), 2, sz(4));
+    }
+  }
+  // bridge road marks across river
+  g.fillStyle = '#3a3b40';
+  for (const bx of BRIDGES) { g.fillRect(px(bx - ROADW / 2), px(-RIVER), sz(ROADW), sz(RIVER * 2)); }
+  g.fillStyle = 'rgba(240,235,210,.55)';
+  for (const bx of BRIDGES) for (let z = -RIVER; z < RIVER; z += 10) g.fillRect(px(bx) - 1, px(z), 2, sz(4));
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+// ---------------------------------------------------------------- block layout
+const districtType = (i, j) => {
+  const d = Math.hypot(i * PITCH, j * PITCH);
+  if (i >= 1 && j <= 1 && j >= -1) return 'downtown';
+  if (d > 230) return 'residential';
+  return rng() < 0.3 ? 'commercial' : 'residential';
+};
+for (let i = -N; i < N; i++) for (let j = -N; j < N; j++) {
+  const [x, z] = blockCenter(i, j);
+  if (Math.abs(z) < RIVER + BLOCK / 2 - 6) continue; // river band
+  const type = districtType(i, j);
+  blocks.push({ i, j, x, z, type, park: type === 'residential' && rng() < 0.22, downtown: type === 'downtown' });
+}
+// reserve special blocks: spawn plaza and parkour cluster
+const SPAWN = new THREE.Vector3(0, 0, 44);
+const PLAZA_BLOCK = { i: 0, j: 1 };
+const PARKOUR_BLOCK = { i: 1, j: 1 };
+const parkourRoofs = [];
+
+// ---------------------------------------------------------------- geometry helpers
+const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpP = new THREE.Vector3(), tmpS = new THREE.Vector3();
+const tmpC = new THREE.Color();
+
+function addBuilding(x0, z0, x1, z1, h, color, opts = {}) {
+  buildingsData.push({ x0, z0, x1, z1, h, color, ...opts });
+  colliders.push({ x0, z0, x1, z1, top: h, platformOnly: !!opts.platformOnly });
+}
+
+const PALETTE = {
+  downtown: [0x8fa3b0, 0x7d919e, 0xa7b6c0, 0x6d7f8b, 0x9aa9b4],
+  commercial: [0xb08d6e, 0x9c7d63, 0xc0a07f, 0x8d7460],
+  residential: [0xb9a58c, 0xa89478, 0xc4b39a, 0x9b8768, 0xcfbfa6],
+  roof: 0x4a4c4f,
+};
+
+// build blocks
+for (const b of blocks) {
+  if (b.i === PLAZA_BLOCK.i && b.j === PLAZA_BLOCK.j) { addBuilding(b.x - 18, b.z - 18, b.x + 18, b.z + 18, 0.4, 0x8f8b80, { plaza: true }); continue; }
+  if (b.i === PARKOUR_BLOCK.i && b.j === PARKOUR_BLOCK.j) {
+    // parkour row: ramp + 5 roofs of rising height
+    const z = b.z;
+    let x = b.x - 20;
+    for (let k = 0; k < 5; k++) {
+      const h = 5 + k * 0.6;
+      addBuilding(x, z - 5, x + 6, z + 5, h, 0xa89478);
+      parkourRoofs.push({ x: x + 3, y: h, z });
+      x += 8.5;
+    }
+    // ramp from ground to first roof
+    const rx = b.x - 34, rz = z;
+    addBuilding(rx, rz - 3, rx + 16, rz + 3, 0.0001, 0x6d7f8b, { platformOnly: true });
+    ramps.push({ x0: rx, x1: rx + 16, z0: rz - 3, z1: rz + 3, axis: 'x', h0: 0, h1: 5 });
+    continue;
+  }
+  if (b.park) {
+    addBuilding(b.x - 19, b.z - 19, b.x + 19, b.z + 19, 0.3, 0x5f7a4e, { park: true });
+    continue;
+  }
+  const margin = 6;
+  const inner = BLOCK - margin * 2;
+  const nB = b.downtown ? (rng() < 0.5 ? 1 : 2) : (rng() < 0.6 ? 1 : 2 + Math.floor(rng() * 2));
+  for (let k = 0; k < nB; k++) {
+    const w = rr(inner * 0.35, inner * (nB === 1 ? 0.9 : 0.55));
+    const d = rr(inner * 0.35, inner * (nB === 1 ? 0.9 : 0.55));
+    const x0 = b.x - BLOCK / 2 + margin + rng() * (inner - w);
+    const z0 = b.z - BLOCK / 2 + margin + rng() * (inner - d);
+    let h;
+    if (b.downtown) h = rr(14, 38); else if (b.type === 'commercial') h = rr(6, 14); else h = rr(4, 9);
+    const color = pick(PALETTE[b.type]);
+    addBuilding(x0, z0, x0 + w, z0 + d, h, color, { type: b.type });
+    // rooftop prop
+    if (h > 10 && rng() < 0.5) {
+      const px = x0 + w / 2, pz = z0 + d / 2;
+      buildingsData.push({ x0: px - 1.5, z0: pz - 1.5, x1: px + 1.5, z1: pz + 1.5, h: h + 2, color: 0x55585c, prop: true });
+    }
+  }
+}
+
+// elevated riverside highway (platform only, drive under it)
+const HWY = { z: -34, y: 6, halfW: 6, x0: -N * PITCH - 20, x1: N * PITCH + 20 };
+addBuilding(HWY.x0, HWY.z - HWY.halfW, HWY.x1, HWY.z + HWY.halfW, HWY.y, 0x55585c, { platformOnly: true, highway: true });
+ramps.push({ x0: HWY.x0, x1: HWY.x0 + 30, z0: HWY.z - HWY.halfW, z1: HWY.z + HWY.halfW, axis: 'x', h0: HWY.y, h1: 0 });
+ramps.push({ x0: HWY.x1 - 30, x1: HWY.x1, z0: HWY.z - HWY.halfW, z1: HWY.z + HWY.halfW, axis: 'x', h0: 0, h1: HWY.y });
+
+// bridges (flat decks with railings)
+for (const bx of BRIDGES) {
+  addBuilding(bx - ROADW / 2 - 1, -RIVER - 4, bx + ROADW / 2 + 1, RIVER + 4, 0.1, 0x555a60, { bridge: true });
+}
+
+// ---------------------------------------------------------------- instanced visuals
+const instancedMeshes = [];
+function makeInstanced(geo, mat, items, colorize = true) {
+  const mesh = new THREE.InstancedMesh(geo, mat, items.length);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  items.forEach((it, i) => {
+    tmpP.set(it.x, it.y, it.z);
+    tmpS.set(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1);
+    tmpQ.setFromEuler(new THREE.Euler(it.rx ?? 0, it.ry ?? 0, it.rz ?? 0));
+    tmpM.compose(tmpP, tmpQ, tmpS);
+    mesh.setMatrixAt(i, tmpM);
+    if (colorize) mesh.setColorAt(i, new THREE.Color(it.color ?? 0xffffff));
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  scene.add(mesh);
+  instancedMeshes.push(mesh);
+  return mesh;
+}
+
+const groundMat = new THREE.MeshStandardMaterial({ map: makeGroundTexture(), roughness: 0.95, metalness: 0 });
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD * 2, WORLD * 2), groundMat);
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+// water
+const water = new THREE.Mesh(new THREE.PlaneGeometry(WORLD * 2, RIVER * 2),
+  new THREE.MeshStandardMaterial({ color: 0x4f7c93, roughness: 0.25, metalness: 0.4, transparent: true, opacity: 0.9 }));
+water.rotation.x = -Math.PI / 2; water.position.y = 0.02;
+scene.add(water);
+
+// buildings: one instanced mesh per quadrant for coarse frustum culling
+{
+  const quads = [[], [], [], []];
+  for (const b of buildingsData) {
+    if (b.plaza || b.park || b.bridge) continue;
+    const q = (b.x0 + b.x1 > 0 ? 1 : 0) + (b.z0 + b.z1 > 0 ? 2 : 0);
+    quads[q].push(b);
+  }
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
+  for (const list of quads) {
+    if (!list.length) continue;
+    makeInstanced(boxGeo, mat, list.map((b) => ({
+      x: (b.x0 + b.x1) / 2, y: b.h / 2, z: (b.z0 + b.z1) / 2,
+      sx: b.x1 - b.x0, sy: b.h, sz: b.z1 - b.z0, color: b.color,
+    })));
+  }
+}
+
+// highway deck visual + pillars, bridge railings
+{
+  const items = [];
+  items.push({ x: (HWY.x0 + HWY.x1) / 2, y: HWY.y, z: HWY.z, sx: HWY.x1 - HWY.x0, sy: 1.2, sz: HWY.halfW * 2, color: 0x5b5e63 });
+  for (let x = HWY.x0 + 10; x < HWY.x1; x += 24) items.push({ x, y: HWY.y / 2, z: HWY.z, sx: 2, sy: HWY.y, sz: 2, color: 0x4a4d51 });
+  for (const bx of BRIDGES) {
+    for (const s of [-1, 1]) items.push({ x: bx + s * (ROADW / 2 + 0.6), y: 0.8, z: 0, sx: 0.6, sy: 1, sz: RIVER * 2, color: 0xd8d2c4 });
+    for (const s of [-1, 1]) for (let z = -RIVER + 6; z < RIVER; z += 12) items.push({ x: bx, y: -1.5, z, sx: ROADW, sy: 3.5, sz: 2, color: 0x6f7377 });
+  }
+  for (const r of ramps) {
+    const L = r.axis === 'x' ? r.x1 - r.x0 : r.z1 - r.z0;
+    const dh = r.h1 - r.h0;
+    const ang = Math.atan2(dh, L);
+    items.push({
+      x: (r.x0 + r.x1) / 2, y: (r.h0 + r.h1) / 2 - 0.3, z: (r.z0 + r.z1) / 2,
+      sx: r.axis === 'x' ? Math.hypot(L, dh) : (r.z1 - r.z0),
+      sy: 0.6,
+      sz: r.axis === 'x' ? (r.z1 - r.z0) : Math.hypot(L, dh),
+      rz: r.axis === 'x' ? ang : 0,
+      rx: r.axis === 'z' ? -ang : 0,
+      color: 0x5b5e63,
+    });
+  }
+  makeInstanced(boxGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), items);
+}
+
+// trees
+const treeTrunks = [], treeTops = [];
+for (const b of blocks) {
+  if (!b.park && rng() < 0.5) continue;
+  const count = b.park ? 6 : 2;
+  for (let k = 0; k < count; k++) {
+    const x = b.x + rr(-17, 17), z = b.z + rr(-17, 17);
+    if (Math.abs(x) < 4 && Math.abs(z - SPAWN.z) < 6) continue;
+    treeTrunks.push({ x, y: 0.8, z, sx: 0.5, sy: 1.6, sz: 0.5, color: 0x6b5237 });
+    const h = rr(2.5, 4);
+    treeTops.push({ x, y: 1.6 + h / 2, z, sx: rr(2, 3.4), sy: h, sz: rr(2, 3.4), color: pick([0x4d6b3a, 0x557a40, 0x3f5c30]), ry: rng() * Math.PI });
+  }
+}
+makeInstanced(new THREE.CylinderGeometry(0.5, 0.6, 1, 6), new THREE.MeshStandardMaterial({ roughness: 0.9 }), treeTrunks);
+makeInstanced(new THREE.ConeGeometry(0.6, 1, 7), new THREE.MeshStandardMaterial({ roughness: 0.9 }), treeTops);
+
+// street lamps + traffic signals
+const lampPoles = [], lampBulbs = [], signals = [];
+const signalRefs = [];
+for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) {
+  const x = i * PITCH + PITCH / 2, z = j * PITCH + PITCH / 2;
+  if (inRiver(z)) continue;
+  lampPoles.push({ x: x + ROADW / 2 + 1.2, y: 2.6, z: z + ROADW / 2 + 1.2, sx: 0.25, sy: 5.2, sz: 0.25, color: 0x3c3f44 });
+  lampBulbs.push({ x: x + ROADW / 2 + 1.2, y: 5.3, z: z + ROADW / 2 + 1.2, sx: 0.8, sy: 0.35, sz: 0.8, color: 0xffe9b8 });
+  if ((i + j) % 2 === 0) {
+    signals.push({ x: x - ROADW / 2 - 1.5, y: 3.4, z: z - ROADW / 2 - 1.5, sx: 0.5, sy: 1.2, sz: 0.5, color: 0x2f8f4f });
+    signalRefs.push(signals.length - 1);
+  }
+}
+const lampPoleMesh = makeInstanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 5), new THREE.MeshStandardMaterial({ roughness: 0.8 }), lampPoles);
+const lampMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffdf9a, emissiveIntensity: 0 });
+const lampMesh = makeInstanced(new THREE.SphereGeometry(0.5, 8, 6), lampMat, lampBulbs);
+const signalMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.7 });
+const signalMesh = makeInstanced(boxGeo, signalMat, signals);
+
+// neon signs with Korean text
+const SIGN_WORDS = ['편의점', '치킨', '노래방', 'PC방', '약국', '카페'];
+const signMats = SIGN_WORDS.map((word) => {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+  const g = c.getContext('2d');
+  g.fillStyle = '#12151b'; g.fillRect(0, 0, 256, 96);
+  const colors = ['#ff6a5a', '#ffd166', '#6ee7ff', '#9dff6e', '#ff9de2', '#ffb86b'];
+  g.strokeStyle = colors[SIGN_WORDS.indexOf(word)];
+  g.lineWidth = 4; g.strokeRect(6, 6, 244, 84);
+  g.fillStyle = colors[SIGN_WORDS.indexOf(word)];
+  g.font = 'bold 46px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(word, 128, 50);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0, roughness: 0.7 });
+});
+const signItems = SIGN_WORDS.map(() => []);
+for (const b of buildingsData) {
+  if (b.plaza || b.park || b.bridge || b.prop || b.h < 5 || rng() < 0.5) continue;
+  const k = Math.floor(rng() * SIGN_WORDS.length);
+  const onX = rng() < 0.5;
+  const w = 6, h = 2.2;
+  if (onX) signItems[k].push({ x: (b.x0 + b.x1) / 2, y: Math.min(b.h, rr(3, 6)), z: b.z1 + 0.15, sx: w, sy: h, sz: 0.1 });
+  else signItems[k].push({ x: b.x1 + 0.15, y: Math.min(b.h, rr(3, 6)), z: (b.z0 + b.z1) / 2, sx: 0.1, sy: h, sz: w, ry: 0 });
+}
+signItems.forEach((items, k) => { if (items.length) makeInstanced(boxGeo, signMats[k], items, false); });
+
+// ---------------------------------------------------------------- vehicles
+function carGeometry() {
+  const parts = [];
+  const body = new THREE.BoxGeometry(2, 0.7, 4.4).translate(0, 0.65, 0);
+  const cabin = new THREE.BoxGeometry(1.7, 0.62, 2.1).translate(0, 1.3, -0.15);
+  const wheel = new THREE.CylinderGeometry(0.34, 0.34, 0.3, 8).rotateZ(Math.PI / 2);
+  parts.push(body, cabin);
+  for (const [x, z] of [[-0.95, 1.35], [0.95, 1.35], [-0.95, -1.35], [0.95, -1.35]]) parts.push(wheel.clone().translate(x, 0.34, z));
+  // merge manually
+  let total = 0; for (const p of parts) total += p.attributes.position.count;
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3);
+  let off = 0;
+  for (const p of parts) {
+    pos.set(p.attributes.position.array, off * 3);
+    nor.set(p.attributes.normal.array, off * 3);
+    off += p.attributes.position.count;
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  return geo;
+}
+const CAR_GEO = carGeometry();
+const carMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, metalness: 0.25 });
+
+const aiCars = [];
+const CAR_COLORS = [0xc94a3b, 0x3b6fc9, 0xe8e4da, 0x2f2f33, 0xc9a227, 0x4f9e63, 0x9a5bc9, 0xd8d8d8];
+// parked cars along roads
+for (let k = 0; k < 46; k++) {
+  const b = pick(blocks);
+  const side = Math.floor(rng() * 4);
+  const off = ROADW / 2 - 2;
+  let x = b.x, z = b.z;
+  if (side === 0) { x += rr(-16, 16); z += BLOCK / 2 + off; } else if (side === 1) { x += rr(-16, 16); z -= BLOCK / 2 + off; }
+  else if (side === 2) { x += BLOCK / 2 + off; z += rr(-16, 16); } else { x -= BLOCK / 2 + off; z += rr(-16, 16); }
+  aiCars.push({ x, z, y: 0, dir: side < 2 ? (side === 0 ? 1 : -1) * Math.PI / 2 : (side === 2 ? Math.PI : 0), speed: 0, parked: true, color: pick(CAR_COLORS) });
+}
+// moving AI cars on east-west roads + bridges
+for (let k = 0; k < 26; k++) {
+  const j = Math.floor(rr(-N, N));
+  const z = j * PITCH + PITCH / 2;
+  if (inRiver(z)) { k--; continue; }
+  const east = rng() < 0.5;
+  aiCars.push({ x: rr(-300, 300), z: z + (east ? 3.5 : -3.5), y: 0, dir: east ? 0 : Math.PI, speed: rr(6, 11), parked: false, color: pick(CAR_COLORS) });
+}
+for (let k = 0; k < 6; k++) {
+  const bx = BRIDGES[k % 2];
+  const north = rng() < 0.5;
+  aiCars.push({ x: bx + (north ? -3.5 : 3.5), z: rr(-RIVER, RIVER), y: 0, dir: north ? -Math.PI / 2 : Math.PI / 2, speed: rr(7, 10), parked: false, color: pick(CAR_COLORS) });
+}
+const carMesh = makeInstanced(CAR_GEO, carMat, aiCars.map((c) => ({ x: c.x, y: 0, z: c.z, ry: c.dir, color: c.color })));
+
+// ---------------------------------------------------------------- police
+const police = [];
+const policeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.2 });
+const policeMesh = new THREE.InstancedMesh(CAR_GEO, policeMat, 6);
+policeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+policeMesh.frustumCulled = false;
+const policeLights = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, 0.24, 0.5), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 2 }), 6);
+policeLights.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+policeLights.frustumCulled = false;
+for (let i = 0; i < 6; i++) { policeMesh.setColorAt(i, new THREE.Color(0x1c2230)); policeLights.setColorAt(i, new THREE.Color(0xff2a2a)); }
+scene.add(policeMesh, policeLights);
+for (let i = 0; i < 6; i++) police.push({ active: false, x: 0, z: 0, dir: 0, speed: 0, cool: 0 });
+
+// ---------------------------------------------------------------- player
+const player = {
+  pos: SPAWN.clone(), vel: new THREE.Vector3(), yaw: Math.PI, grounded: true, inCar: null, jump: 0, hp: 1,
+};
+const playerGroup = new THREE.Group();
+{
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe8612c, roughness: 0.6 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x23252a, roughness: 0.7 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9b08c, roughness: 0.7 });
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 0.4), bodyMat); torso.position.y = 1.15;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), skinMat); head.position.y = 1.78;
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.75, 0.28), darkMat); legL.position.set(-0.17, 0.38, 0);
+  const legR = legL.clone(); legR.position.x = 0.17;
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, 0.24), bodyMat); armL.position.set(-0.47, 1.15, 0);
+  const armR = armL.clone(); armR.position.x = 0.47;
+  playerGroup.add(torso, head, legL, legR, armL, armR);
+  playerGroup.userData = { legL, legR, armL, armR };
+  scene.add(playerGroup);
+}
+// player car (drives when inCar)
+const playerCar = new THREE.Mesh(CAR_GEO, new THREE.MeshStandardMaterial({ color: 0xe8612c, roughness: 0.35, metalness: 0.3 }));
+scene.add(playerCar);
+playerCar.visible = false;
+const carState = { x: 0, z: 0, y: 0, dir: 0, speed: 0, velX: 0, velZ: 0 };
+
+// ---------------------------------------------------------------- pedestrians
+const peds = [];
+const pedBodyGeo = new THREE.CapsuleGeometry(0.22, 0.7, 3, 6);
+const pedHeadGeo = new THREE.SphereGeometry(0.2, 6, 5);
+const pedBodies = [], pedHeads = [];
+for (let k = 0; k < 60; k++) {
+  const b = pick(blocks);
+  const side = Math.floor(rng() * 4);
+  const t = rr(-BLOCK / 2, BLOCK / 2);
+  const per = BLOCK / 2 + 1.5;
+  let x = b.x, z = b.z;
+  if (side === 0) { x += t; z += per; } else if (side === 1) { x += t; z -= per; }
+  else if (side === 2) { x += per; z += t; } else { x -= per; z += t; }
+  const p = { x, z, cx: b.x, cz: b.z, side, t, dir: rng() < 0.5 ? 1 : -1, speed: rr(0.8, 1.6), phase: rng() * 10 };
+  peds.push(p);
+  pedBodies.push({ x, y: 0.85, z, color: pick([0x8d9aa5, 0xb0a08c, 0x6f7f8f, 0xa2888f, 0x7f8f6f]) });
+  pedHeads.push({ x, y: 1.5, z, color: 0xd9b08c });
+}
+const pedBodyMesh = makeInstanced(pedBodyGeo, new THREE.MeshStandardMaterial({ roughness: 0.8 }), pedBodies);
+const pedHeadMesh = makeInstanced(pedHeadGeo, new THREE.MeshStandardMaterial({ roughness: 0.8 }), pedHeads);
+
+// ---------------------------------------------------------------- missions
+const missionBeams = [];
+const beamGeo = new THREE.CylinderGeometry(1.6, 1.6, 26, 12, 1, true);
+const beamMat = new THREE.MeshBasicMaterial({ color: 0xff7a3d, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
+function addBeacon(x, z) {
+  const m = new THREE.Mesh(beamGeo, beamMat);
+  m.position.set(x, 13, z);
+  scene.add(m); missionBeams.push(m);
+  return m;
+}
+const missions = [
+  { id: 'delivery', name: '배달', type: 'delivery', beacon: [24, 0, 52], beam: null, color: 0xff7a3d },
+  { id: 'chase', name: '추격 따돌리기', type: 'chase', beacon: [-24, 0, 52], beam: null, color: 0xd84a4a },
+  { id: 'roof', name: '옥상 체크포인트 레이스', type: 'roof', beacon: [54, 0, 74], beam: null, color: 0x4aa8d8 },
+];
+missions.forEach((m) => { m.beam = addBeacon(m.beacon[0], m.beacon[2]); });
+let activeMission = null, missionTime = 0, checkpoints = [], cpIndex = 0, missionTarget = null, missionMsg = '';
+const cpMat = new THREE.MeshBasicMaterial({ color: 0x6ee7ff, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
+const cpGeo = new THREE.TorusGeometry(2.2, 0.18, 6, 18);
+const cpMeshes = [];
+
+const toastEl = document.getElementById('toast');
+let toastTimer = 0;
+function toast(msg) { toastEl.textContent = msg; toastEl.style.opacity = 1; toastTimer = 2.6; }
+
+function startMission(m) {
+  activeMission = m; missionTime = 0; cpIndex = 0;
+  checkpoints.forEach((c) => scene.remove(c.mesh)); checkpoints = [];
+  missionMsg = '';
+  if (m.type === 'delivery') {
+    missionTime = 75;
+    const ang = rng() * Math.PI * 2;
+    const d = rr(160, 240);
+    missionTarget = { x: clamp(Math.cos(ang) * d, -280, 280), z: clamp(Math.sin(ang) * d, -280, 280) };
+    while (inRiver(missionTarget.z)) missionTarget.z += 60;
+    addBeacon(missionTarget.x, missionTarget.z).material = new THREE.MeshBasicMaterial({ color: 0x6ee7ff, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+    missionBeams[missionBeams.length - 1].userData.mission = true;
+    missionMsg = '목적지까지 75초 안에 이동';
+  } else if (m.type === 'chase') {
+    missionTime = 60;
+    setWanted(2);
+    missionMsg = '60초 동안 추적을 따돌려 수배를 0으로';
+  } else if (m.type === 'roof') {
+    missionTime = 120;
+    for (const r of parkourRoofs) {
+      const mesh = new THREE.Mesh(cpGeo, cpMat);
+      mesh.position.set(r.x, r.y + 2.2, r.z);
+      scene.add(mesh);
+      checkpoints.push({ x: r.x, y: r.y + 2.2, z: r.z, mesh });
+    }
+    missionMsg = '건물 옥상을 차례로 통과 (경사로로 진입)';
+  }
+  toast(m.name + ' 시작');
+}
+function endMission(ok) {
+  toast(ok ? '미션 성공' : '미션 실패');
+  if (activeMission && activeMission.type === 'chase') setWanted(0);
+  // clear checkpoints
+  checkpoints.forEach((c) => scene.remove(c.mesh)); checkpoints = [];
+  // remove mission target beam
+  for (let i = missionBeams.length - 1; i >= 0; i--) if (missionBeams[i].userData.mission) { scene.remove(missionBeams[i]); missionBeams.splice(i, 1); }
+  activeMission = null; missionTarget = null;
+}
+function updateMission(dt) {
+  if (!activeMission) return;
+  missionTime -= dt;
+  if (missionTime <= 0) { endMission(false); return; }
+  if (activeMission.type === 'delivery') {
+    const d = Math.hypot(player.pos.x - missionTarget.x, player.pos.z - missionTarget.z);
+    if (d < 6) endMission(true);
+  } else if (activeMission.type === 'chase') {
+    if (wanted === 0) endMission(true);
+    const p = nearestPolice();
+    if (p && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 3 && !player.inCar) { endMission(false); }
+  } else if (activeMission.type === 'roof') {
+    const cp = checkpoints[cpIndex];
+    if (!cp) return;
+    const d = Math.hypot(player.pos.x - cp.x, player.pos.y + 1 - cp.y, player.pos.z - cp.z);
+    cp.mesh.material = cpMat;
+    if (d < 3) {
+      cp.mesh.visible = false;
+      cpIndex++;
+      if (cpIndex >= checkpoints.length) endMission(true);
+      else toast(`체크포인트 ${cpIndex}/${checkpoints.length}`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- wanted / police
+let wanted = 0, heat = 0, hideTimer = 0;
+function setWanted(n) { wanted = clamp(n, 0, 3); heat = 0; hideTimer = 0; updateWantedHud(); }
+function updateWantedHud() {
+  const el = document.getElementById('wanted');
+  el.innerHTML = [0, 1, 2].map((i) => `<span class="${i < wanted ? '' : 'off'}">★</span>`).join('');
+}
+function nearestPolice() {
+  let best = null, bd = 1e9;
+  for (const p of police) if (p.active) { const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z); if (d < bd) { bd = d; best = p; } }
+  return best;
+}
+function updatePolice(dt) {
+  // spawn / despawn
+  const wantPolice = wanted > 0;
+  let activeCount = police.filter((p) => p.active).length;
+  if (wantPolice && activeCount < wanted * 2) {
+    const p = police.find((q) => !q.active);
+    if (p) {
+      const a = Math.random() * Math.PI * 2;
+      p.x = player.pos.x + Math.cos(a) * 90; p.z = player.pos.z + Math.sin(a) * 90;
+      p.active = true; p.speed = 0; p.dir = a; p.cool = 1.5;
+    }
+  }
+  if (!wantPolice) for (const p of police) p.active = false;
+  // hide logic: police far away -> wanted decays
+  const near = nearestPolice();
+  const nearDist = near ? Math.hypot(near.x - player.pos.x, near.z - player.pos.z) : 999;
+  if (wanted > 0) {
+    if (nearDist > 70) hideTimer += dt; else hideTimer = 0;
+    if (hideTimer > 7) { setWanted(wanted - 1); hideTimer = 0; toast('수배 ' + (wanted === 0 ? '해제' : wanted)); }
+  }
+  let idx = 0;
+  for (const p of police) {
+    if (p.active) {
+      p.cool -= dt;
+      const dx = player.pos.x - p.x, dz = player.pos.z - p.z;
+      const dist = Math.hypot(dx, dz) || 1;
+      const targetDir = Math.atan2(dx, dz);
+      let diff = targetDir - p.dir;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      p.dir += clamp(diff, -1.8 * dt, 1.8 * dt);
+      p.speed = Math.min(22, p.speed + 8 * dt);
+      const nx = p.x + Math.sin(p.dir) * p.speed * dt, nz = p.z + Math.cos(p.dir) * p.speed * dt;
+      const res = resolveCircle(nx, nz, 1.6, 0);
+      p.x = res.x; p.z = res.z;
+      if (res.hit) p.speed *= 0.5;
+      if (dist < 2.6 && p.cool <= 0 && !player.inCar) { p.cool = 4; setWanted(0); toast('체포'); respawn(); }
+    }
+    tmpP.set(p.x, 0, p.z); tmpQ.setFromEuler(new THREE.Euler(0, p.dir, 0)); tmpS.set(1, 1, 1);
+    tmpM.compose(tmpP, tmpQ, tmpS);
+    policeMesh.setMatrixAt(idx, tmpM);
+    tmpP.set(p.x, 1.7, p.z); tmpM.compose(tmpP, tmpQ, tmpS);
+    policeLights.setMatrixAt(idx, tmpM);
+    // alternate light colors
+    policeLights.setColorAt(idx, tmpC.set(p.active ? (Math.floor(performance.now() / 180) % 2 ? 0xff2a2a : 0x2a6aff) : 0x111111));
+    idx++;
+    if (!p.active) { tmpS.set(0, 0, 0); tmpM.compose(tmpP, tmpQ, tmpS); policeMesh.setMatrixAt(idx - 1, tmpM); policeLights.setMatrixAt(idx - 1, tmpM); }
+  }
+  policeMesh.instanceMatrix.needsUpdate = true;
+  policeLights.instanceMatrix.needsUpdate = true;
+  if (policeLights.instanceColor) policeLights.instanceColor.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------- collision helpers
+function resolveCircle(px, pz, r, feetY) {
+  let hit = false;
+  for (let iter = 0; iter < 2; iter++) {
+    for (const c of colliders) {
+      if (c.platformOnly) continue;
+      if (feetY + 0.55 >= c.top) continue;
+      const cx = clamp(px, c.x0, c.x1), cz = clamp(pz, c.z0, c.z1);
+      let dx = px - cx, dz = pz - cz;
+      let d2 = dx * dx + dz * dz;
+      if (d2 > r * r) continue;
+      hit = true;
+      if (d2 < 1e-6) {
+        // inside: push along smallest axis
+        const l = px - c.x0, rgt = c.x1 - px, b = pz - c.z0, t = c.z1 - pz;
+        const m = Math.min(l, rgt, b, t);
+        if (m === l) px = c.x0 - r; else if (m === rgt) px = c.x1 + r; else if (m === b) pz = c.z0 - r; else pz = c.z1 + r;
+      } else {
+        const d = Math.sqrt(d2);
+        px = cx + dx / d * r; pz = cz + dz / d * r;
+      }
+    }
+  }
+  // world bounds
+  const lim = WORLD - 6;
+  px = clamp(px, -lim, lim); pz = clamp(pz, -lim, lim);
+  return { x: px, z: pz, hit };
+}
+function groundAt(x, z, feetY) {
+  let g = 0;
+  for (const c of colliders) {
+    if (x > c.x0 - 0.4 && x < c.x1 + 0.4 && z > c.z0 - 0.4 && z < c.z1 + 0.4 && c.top <= feetY + 0.55 && c.top > g) g = c.top;
+  }
+  for (const r of ramps) {
+    if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) {
+      const t = r.axis === 'x' ? (x - r.x0) / (r.x1 - r.x0) : (z - r.z0) / (r.z1 - r.z0);
+      const h = lerp(r.h0, r.h1, t);
+      if (h <= feetY + 0.55 && h > g) g = h;
+    }
+  }
+  return g;
+}
+function respawn() {
+  player.pos.copy(SPAWN);
+  player.vel.set(0, 0, 0);
+  if (player.inCar) exitCar();
+}
+
+// ---------------------------------------------------------------- input
+const keys = {};
+addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'KeyR') { respawn(); toast('강변 시작점으로 복귀'); } });
+addEventListener('keyup', (e) => { keys[e.code] = false; });
+let camYaw = 0.6, camPitch = 0.5, dragging = false, lastX = 0, lastY = 0;
+addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('#hud')) return; dragging = true; lastX = e.clientX; lastY = e.clientY; document.getElementById('start').style.opacity = 0; });
+addEventListener('pointerup', () => dragging = false);
+addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  camYaw -= (e.clientX - lastX) * 0.005;
+  camPitch = clamp(camPitch + (e.clientY - lastY) * 0.003, 0.08, 1.2);
+  lastX = e.clientX; lastY = e.clientY;
+});
+addEventListener('wheel', (e) => { camDist = clamp(camDist + e.deltaY * 0.01, 5, 18); }, { passive: true });
+let camDist = 13;
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+function enterCar(car) {
+  player.inCar = car;
+  car.parked = true; // stop AI
+  carState.x = car.x; carState.z = car.z; carState.dir = car.dir; carState.speed = 0;
+  carState.velX = 0; carState.velZ = 0;
+  playerCar.visible = true;
+  playerGroup.visible = false;
+  playerCar.material.color.setHex(car.color);
+}
+function exitCar() {
+  const car = player.inCar;
+  if (!car) return;
+  car.x = carState.x; car.z = carState.z; car.dir = carState.dir; car.speed = 0;
+  player.pos.set(carState.x + Math.cos(carState.dir) * 3, 0, carState.z + Math.sin(carState.dir) * 3);
+  player.inCar = null;
+  playerCar.visible = false;
+  playerGroup.visible = true;
+}
+
+// ---------------------------------------------------------------- player update
+let walkPhase = 0;
+function updatePlayer(dt) {
+  if (player.inCar) return updateCar(dt);
+  const run = keys.ShiftLeft || keys.ShiftRight;
+  const speed = run ? 10 : 5.5;
+  let mx = 0, mz = 0;
+  if (keys.KeyW) mz -= 1; if (keys.KeyS) mz += 1;
+  if (keys.KeyA) mx -= 1; if (keys.KeyD) mx += 1;
+  const len = Math.hypot(mx, mz);
+  if (len > 0) {
+    const ang = Math.atan2(mx, mz) + camYaw;
+    const dx = Math.sin(ang), dz = Math.cos(ang);
+    player.pos.x += dx * speed * dt;
+    player.pos.z += dz * speed * dt;
+    player.yaw = ang;
+    walkPhase += dt * (run ? 14 : 8);
+  } else walkPhase *= 0.85;
+  const g = groundAt(player.pos.x, player.pos.z, player.pos.y);
+  if (keys.Space && player.grounded) { player.vel.y = 8.2; player.grounded = false; }
+  player.vel.y -= 22 * dt;
+  player.pos.y += player.vel.y * dt;
+  if (player.pos.y <= g) { player.pos.y = g; player.vel.y = 0; player.grounded = true; } else player.grounded = false;
+  const res = resolveCircle(player.pos.x, player.pos.z, 0.7, player.pos.y);
+  player.pos.x = res.x; player.pos.z = res.z;
+  // river
+  if (Math.abs(player.pos.z) < RIVER && player.pos.y < 0.2) { toast('강에 빠졌습니다'); respawn(); }
+  // interaction
+  if (keys.KeyF) {
+    keys.KeyF = false;
+    let best = null, bd = 4;
+    for (const c of aiCars) { const d = Math.hypot(c.x - player.pos.x, c.z - player.pos.z); if (d < bd) { bd = d; best = c; } }
+    if (best) enterCar(best);
+  }
+  if (keys.KeyE) {
+    keys.KeyE = false;
+    if (activeMission) endMission(false);
+    else for (const m of missions) if (Math.hypot(m.beacon[0] - player.pos.x, m.beacon[2] - player.pos.z) < 5) { startMission(m); break; }
+  }
+  // animate
+  playerGroup.position.set(player.pos.x, player.pos.y, player.pos.z);
+  playerGroup.rotation.y = player.yaw;
+  const swing = Math.sin(walkPhase) * 0.5;
+  const ud = playerGroup.userData;
+  ud.legL.rotation.x = swing; ud.legR.rotation.x = -swing;
+  ud.armL.rotation.x = -swing; ud.armR.rotation.x = swing;
+}
+
+function updateCar(dt) {
+  const car = player.inCar;
+  const accel = keys.KeyW ? 24 : 0;
+  const brake = keys.KeyS ? 30 : 0;
+  const hand = keys.Space;
+  carState.speed += accel * dt;
+  carState.speed -= brake * Math.sign(carState.speed) * dt;
+  carState.speed = clamp(carState.speed, -14, 42);
+  if (!accel && !brake) carState.speed *= Math.pow(0.55, dt);
+  const steer = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0);
+  const grip = hand ? 0.9 : 3.2;
+  const turnRate = steer * (1.6 + Math.min(Math.abs(carState.speed), 20) * 0.06) * Math.sign(carState.speed || 1);
+  carState.dir += turnRate * dt * (hand ? 1.7 : 1);
+  // velocity with grip (drift)
+  const fx = Math.sin(carState.dir), fz = Math.cos(carState.dir);
+  const wantX = fx * carState.speed, wantZ = fz * carState.speed;
+  carState.velX = lerp(carState.velX, wantX, clamp(grip * dt, 0, 1));
+  carState.velZ = lerp(carState.velZ, wantZ, clamp(grip * dt, 0, 1));
+  let nx = carState.x + carState.velX * dt, nz = carState.z + carState.velZ * dt;
+  const g = groundAt(nx, nz, carState.y);
+  const res = resolveCircle(nx, nz, 1.7, carState.y + 0.6);
+  if (res.hit) {
+    const sp = Math.hypot(carState.velX, carState.velZ);
+    carState.velX *= -0.25; carState.velZ *= -0.25;
+    carState.speed *= 0.3;
+    if (sp > 18) toast('충돌!');
+  }
+  carState.x = res.x; carState.z = res.z;
+  carState.y = g;
+  if (Math.abs(carState.z) < RIVER && carState.y < 0.2) { toast('강에 빠졌습니다'); respawn(); }
+  player.pos.set(carState.x, carState.y, carState.z);
+  playerCar.position.set(carState.x, carState.y, carState.z);
+  playerCar.rotation.y = carState.dir;
+  // exit
+  if (keys.KeyF) { keys.KeyF = false; exitCar(); }
+}
+
+// ---------------------------------------------------------------- AI / peds update
+const signalPhase = () => (Math.floor(clock.elapsed / 9) % 2) === 0; // true: east-west green
+function updateAI(dt) {
+  const ewGreen = signalPhase();
+  let ci = 0;
+  for (const c of aiCars) {
+    if (!c.parked) {
+      if (c.speed > 0) {
+        // stop at red light near intersection
+        const movingEastWest = Math.abs(Math.cos(c.dir)) < 0.5;
+        const red = movingEastWest ? !ewGreen : ewGreen;
+        if (red) {
+          const nextX = Math.round((c.x - PITCH / 2) / PITCH) * PITCH + PITCH / 2;
+          const nextZ = Math.round((c.z - PITCH / 2) / PITCH) * PITCH + PITCH / 2;
+          const distX = Math.abs(nextX - c.x), distZ = Math.abs(nextZ - c.z);
+          if (movingEastWest ? distX < 7 : distZ < 7) c.speed = Math.max(0, c.speed - 18 * dt);
+          else c.speed = Math.min(11, c.speed + 5 * dt);
+        } else c.speed = Math.min(11, c.speed + 5 * dt);
+      }
+      c.x += Math.sin(c.dir) * c.speed * dt;
+      c.z += Math.cos(c.dir) * c.speed * dt;
+      const lim = WORLD - 10;
+      if (c.x > lim) c.x = -lim; if (c.x < -lim) c.x = lim;
+      if (c.z > lim) c.z = -lim; if (c.z < -lim) c.z = lim;
+    }
+    tmpP.set(c.x, 0, c.z); tmpQ.setFromEuler(new THREE.Euler(0, c.dir, 0)); tmpS.set(1, 1, 1);
+    tmpM.compose(tmpP, tmpQ, tmpS);
+    carMesh.setMatrixAt(ci++, tmpM);
+  }
+  carMesh.instanceMatrix.needsUpdate = true;
+  // peds walk around block perimeter
+  let pi = 0;
+  for (const p of peds) {
+    p.t += p.speed * p.dir * dt;
+    const half = BLOCK / 2 + 1.5;
+    if (p.t > half) { p.t = half; p.dir = -1; p.side = (p.side + 1) % 4; }
+    if (p.t < -half) { p.t = -half; p.dir = 1; p.side = (p.side + 3) % 4; }
+    let x = p.cx, z = p.cz;
+    if (p.side === 0) { x += p.t; z += half; } else if (p.side === 1) { x += p.t; z -= half; }
+    else if (p.side === 2) { x += half; z += p.t; } else { x -= half; z += p.t; }
+    p.x = x; p.z = z;
+    const bob = Math.sin(clock.elapsed * 6 + p.phase) * 0.05;
+    tmpP.set(x, 0.85 + bob, z); tmpQ.identity(); tmpS.set(1, 1, 1); tmpM.compose(tmpP, tmpQ, tmpS);
+    pedBodyMesh.setMatrixAt(pi, tmpM);
+    tmpP.set(x, 1.5 + bob, z); tmpM.compose(tmpP, tmpQ, tmpS);
+    pedHeadMesh.setMatrixAt(pi, tmpM);
+    pi++;
+  }
+  pedBodyMesh.instanceMatrix.needsUpdate = true;
+  pedHeadMesh.instanceMatrix.needsUpdate = true;
+}
+function updateSignals() {
+  const ewGreen = signalPhase();
+  const col = ewGreen ? 0x2f8f4f : 0xd84a4a;
+  for (const i of signalRefs) signalMesh.setColorAt(i, tmpC.setHex(col));
+  if (signalMesh.instanceColor) signalMesh.instanceColor.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------- day cycle
+const DAY_PERIOD = 120;
+const SKY = {
+  day: new THREE.Color(0xbfd6e4), sunset: new THREE.Color(0xe8a87c), night: new THREE.Color(0x0e131d), dawn: new THREE.Color(0x8f86a8),
+};
+function dayPhase(t) { return ((t / DAY_PERIOD) % 1 + 1) % 1; }
+function dayLabel(t) {
+  const p = dayPhase(t);
+  if (p < 0.28) return 'day';
+  if (p < 0.42) return 'sunset';
+  if (p < 0.75) return 'night';
+  if (p < 0.9) return 'dawn';
+  return 'day';
+}
+const skyColor = new THREE.Color();
+function updateDay(t) {
+  const p = dayPhase(t);
+  let a, b, u;
+  if (p < 0.28) { a = SKY.day; b = SKY.day; u = 0; }
+  else if (p < 0.42) { a = SKY.day; b = SKY.sunset; u = smoothstep(0.28, 0.42, p); }
+  else if (p < 0.52) { a = SKY.sunset; b = SKY.night; u = smoothstep(0.42, 0.52, p); }
+  else if (p < 0.75) { a = SKY.night; b = SKY.night; u = 0; }
+  else if (p < 0.86) { a = SKY.night; b = SKY.dawn; u = smoothstep(0.75, 0.86, p); }
+  else { a = SKY.dawn; b = SKY.day; u = smoothstep(0.86, 1, p); }
+  skyColor.copy(a).lerp(b, u);
+  scene.background = skyColor;
+  fog.color.copy(skyColor);
+  const night = dayLabel(t) === 'night' ? 1 : (dayLabel(t) === 'sunset' || dayLabel(t) === 'dawn' ? 0.5 : 0);
+  hemi.intensity = lerp(1.05, 0.72, night);
+  sun.intensity = lerp(1.6, 0.5, night);
+  sun.color.setHex(night > 0.8 ? 0x8fa4ff : (night > 0.3 ? 0xffb38a : 0xfff2df));
+  lampMat.emissiveIntensity = night * 2.4;
+  for (const m of signMats) m.emissiveIntensity = night * 2.0;
+  water.material.color.setHex(night > 0.5 ? 0x1d2c3a : 0x4f7c93);
+}
+const clock = { elapsed: 0 };
+let dayOffset = 30;
+{ const q = new URLSearchParams(location.hash.slice(1)); if (q.get('t') !== null) dayOffset = parseFloat(q.get('t')); }
+
+// ---------------------------------------------------------------- camera
+const camTarget = new THREE.Vector3();
+function updateCamera(dt) {
+  const focus = player.pos.clone().add(new THREE.Vector3(0, player.inCar ? 2.2 : 1.6, 0));
+  const dist = camDist + (player.inCar ? Math.min(6, Math.abs(carState.speed) * 0.12) : 0);
+  const ideal = new THREE.Vector3(
+    focus.x + Math.sin(camYaw) * Math.cos(camPitch) * dist,
+    focus.y + Math.sin(camPitch) * dist,
+    focus.z + Math.cos(camYaw) * Math.cos(camPitch) * dist
+  );
+  // collision-aware: pull camera in if a building blocks the line
+  let d = dist;
+  const dir = ideal.clone().sub(focus).normalize();
+  for (const c of colliders) {
+    if (c.platformOnly) continue;
+    const hit = rayBox(focus, dir, d, c);
+    if (hit !== null) d = Math.min(d, hit);
+  }
+  d = Math.max(1.6, d - 0.4);
+  const pos = focus.clone().add(dir.multiplyScalar(d));
+  camera.position.lerp(pos, clamp(dt * 8, 0, 1));
+  camTarget.lerp(focus, clamp(dt * 10, 0, 1));
+  camera.lookAt(camTarget);
+}
+function rayBox(o, dir, maxD, c) {
+  // slab test against AABB [x0,x1]x[0,top]x[z0,z1]
+  let tmin = 0, tmax = maxD;
+  for (const [oc, dc, lo, hi] of [[o.x, dir.x, c.x0, c.x1], [o.y, dir.y, 0, c.top], [o.z, dir.z, c.z0, c.z1]]) {
+    if (Math.abs(dc) < 1e-8) { if (oc < lo || oc > hi) return null; continue; }
+    let t1 = (lo - oc) / dc, t2 = (hi - oc) / dc;
+    if (t1 > t2) [t1, t2] = [t2, t1];
+    tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+    if (tmin > tmax) return null;
+  }
+  return tmin > 0 ? tmin : null;
+}
+
+// ---------------------------------------------------------------- minimap
+const mapCanvas = document.getElementById('minimap');
+const mapCtx = mapCanvas.getContext('2d');
+const staticMap = document.createElement('canvas'); staticMap.width = staticMap.height = 380;
+{
+  const g = staticMap.getContext('2d');
+  const ext = WORLD; const s = 380 / (ext * 2);
+  const P = (v) => 190 + v * s;
+  g.fillStyle = '#20262b'; g.fillRect(0, 0, 380, 380);
+  g.fillStyle = '#2c3a44'; g.fillRect(0, P(-RIVER), 380, RIVER * 2 * s);
+  g.strokeStyle = '#454a50'; g.lineWidth = Math.max(2, ROADW * s);
+  for (let i = -N; i <= N; i++) {
+    const c = P(i * PITCH + PITCH / 2);
+    g.beginPath(); g.moveTo(c, 0); g.lineTo(c, 380); g.stroke();
+    g.beginPath(); g.moveTo(0, c); g.lineTo(380, c); g.stroke();
+  }
+  for (const b of buildingsData) {
+    if (b.park || b.plaza) continue;
+    g.fillStyle = b.bridge ? '#5c646b' : '#3b4349';
+    g.fillRect(P(b.x0), P(b.z0), Math.max(1, (b.x1 - b.x0) * s), Math.max(1, (b.z1 - b.z0) * s));
+  }
+}
+function drawMinimap() {
+  mapCtx.clearRect(0, 0, 380, 380);
+  mapCtx.drawImage(staticMap, 0, 0);
+  const ext = WORLD; const s = 380 / (ext * 2);
+  const P = (v) => 190 + v * s;
+  // mission beacons
+  for (const m of missions) {
+    mapCtx.fillStyle = '#ff7a3d';
+    mapCtx.beginPath(); mapCtx.arc(P(m.beacon[0]), P(m.beacon[2]), 5, 0, 7); mapCtx.fill();
+  }
+  if (missionTarget) {
+    mapCtx.fillStyle = '#6ee7ff';
+    mapCtx.beginPath(); mapCtx.arc(P(missionTarget.x), P(missionTarget.z), 6, 0, 7); mapCtx.fill();
+  }
+  // police
+  mapCtx.fillStyle = '#4a7bff';
+  for (const p of police) if (p.active) { mapCtx.beginPath(); mapCtx.arc(P(p.x), P(p.z), 4, 0, 7); mapCtx.fill(); }
+  // player arrow
+  const px = P(player.pos.x), pz = P(player.pos.z);
+  mapCtx.save();
+  mapCtx.translate(px, pz);
+  const heading = player.inCar ? carState.dir : player.yaw;
+  mapCtx.rotate(Math.PI - heading);
+  mapCtx.fillStyle = '#ffffff';
+  mapCtx.beginPath(); mapCtx.moveTo(0, -8); mapCtx.lineTo(5, 6); mapCtx.lineTo(0, 3); mapCtx.lineTo(-5, 6); mapCtx.closePath(); mapCtx.fill();
+  mapCtx.restore();
+}
+
+// --------------------------------------------------------- HUD helpers
+const missionEl = document.getElementById('mission');
+function updateHud() {
+  const speed = player.inCar ? Math.abs(carState.speed) * 3.6 * 1.6 : 0;
+  document.querySelector('#speedo .v').textContent = Math.round(speed);
+  document.querySelector('#speedo .m').textContent = player.inCar ? 'DRIVE' : 'WALK';
+  let text;
+  if (activeMission) {
+    text = `<b>${activeMission.name}</b> · 남은 시간 ${Math.max(0, missionTime).toFixed(0)}s<br><span class="t">${missionMsg}</span>`;
+    if (activeMission.type === 'roof') text += `<br><span class="t">체크포인트 ${cpIndex}/${checkpoints.length}</span>`;
+  } else {
+    text = '<b>한강시</b> · 미션 3종<br><span class="t">오렌지 기둥 근처에서 E 로 미션 시작 · R 복귀</span>';
+  }
+  missionEl.innerHTML = text;
+  if (toastTimer > 0) { toastTimer -= 1 / 60; if (toastTimer <= 0) toastEl.style.opacity = 0; }
+}
+
+// ---------------------------------------------------------------- main loop
+let last = performance.now();
+let elapsed = 0;
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  elapsed += dt;
+  clock.elapsed = elapsed;
+  updatePlayer(dt);
+  updateAI(dt);
+  updateSignals();
+  updatePolice(dt);
+  updateMission(dt);
+  const dayTime = elapsed + dayOffset; // start in daylight
+  updateDay(dayTime);
+  updateCamera(dt);
+  drawMinimap();
+  updateHud();
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+updateDay(30);
+drawMinimap();
+requestAnimationFrame(loop);
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); });
+
+// ---------------------------------------------------------------- test hook
+window.__bench = {
+  world: { blocks: blocks.length, vehicles: aiCars.length, buildings: buildingsData.length, peds: peds.length },
+  playerPos: () => ({ x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2) }),
+  missions: missions.map((m) => ({ id: m.id, type: m.type, name: m.name })),
+  setWanted: (n) => setWanted(n),
+  wanted: () => wanted,
+  dayState: (t) => dayLabel(t),
+  instancedMeshes: instancedMeshes.length,
+  far: fog.far,
+  colliders: colliders.length,
+  // interaction hooks used by web-tests.mjs
+  enterCar: () => { enterCar(aiCars[0]); return !!player.inCar; },
+  exitCar: () => { exitCar(); return !player.inCar; },
+  startMission: (type) => { const m = missions.find((q) => q.type === type); if (!m) return null; startMission(m); return activeMission && activeMission.type; },
+  stopMission: () => { if (activeMission) endMission(false); return activeMission === null; },
+  checkpointCount: () => checkpoints.length,
+  activeMission: () => activeMission && activeMission.id,
+  setTime: (t) => { dayOffset = t - elapsed; updateDay(elapsed + dayOffset); return dayLabel(elapsed + dayOffset); },
+};
+console.log('[hangang] blocks', blocks.length, 'buildings', buildingsData.length, 'cars', aiCars.length, 'colliders', colliders.length);
+</script>
+</body>
+</html>
