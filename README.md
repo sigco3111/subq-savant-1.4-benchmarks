@@ -2,6 +2,8 @@
 
 SubQ Savant 1.4가 같은 다섯 과제(근정전 브릭 모션·한강시 게임·모델 소개 페이지·단편 소설·USB OBS 컨트롤러)를 구현한 결과를 기록하는 저장소입니다. 다른 에이전트·모델이 별도 저장소에서 수행한 결과와 비교할 수 있도록 원문과 실행 방법, 검증 범위, 후속 수정 여부를 구분합니다. 공식 성능 순위나 통제 실험 점수가 아닙니다.
 
+[웹에서 결과 바로 보기](https://sigco3111.github.io/subq-savant-1.4-benchmarks/) · [USB OBS 컨트롤러 3D 프리뷰](https://sigco3111.github.io/subq-savant-1.4-benchmarks/controller/preview/)
+
 원본 비교 기록: [sigco3111/instinct-benchmarks](https://github.com/sigco3111/instinct-benchmarks)
 
 > 다섯 과제 결과물이 모두 이 저장소에 있습니다. 과제별 미리보기·링크는 루트 `index.html`(GitHub Pages용 랜딩)에서 볼 수 있습니다.
@@ -25,11 +27,11 @@ SubQ Savant 1.4가 같은 다섯 과제(근정전 브릭 모션·한강시 게�
 
 | 과제 | 파일 | 현재 상태 |
 | --- | --- | --- |
-| 경복궁 근정전 브릭 모션 | `palace.html` | 구현·브라우저 검사 11개 통과 |
-| 한강시 3인칭 게임 | `hangang-city.html` | 구현·브라우저 검사 15개 통과 |
-| 모델 소개 스크롤 페이지 | `model-intro.html` | 구현·브라우저 검사 8개 통과 |
-| 을지로 인쇄소 단편 | `novel.md` → `novel.html` | 구현·브라우저 검사 6개 통과 |
-| USB OBS 촬영 컨트롤러 | `controller/` | 펌웨어·브리지·케이스·프리뷰 구현. 코어 46검사·브리지 15테스트·프리뷰 6검사 통과, 실물 미검증 |
+| 경복궁 근정전 브릭 모션 | [palace.html](palace.html) | 구현·브라우저 검사 11개 통과 |
+| 한강시 3인칭 게임 | [hangang-city.html](hangang-city.html) | 구현·브라우저 검사 15개 통과 |
+| 모델 소개 스크롤 페이지 | [model-intro.html](model-intro.html) | 구현·브라우저 검사 8개 통과 |
+| 을지로 인쇄소 단편 | [웹 읽기](novel.html) · [원고](novel.md) | 구현·브라우저 검사 6개 통과 |
+| USB OBS 촬영 컨트롤러 | [3D 프리뷰](https://sigco3111.github.io/subq-savant-1.4-benchmarks/controller/preview/) · [설계 자료](controller/) | 펌웨어·브리지·케이스·프리뷰 구현. 코어 46검사·브리지 15테스트·프리뷰 6검사 통과, 실물 미검증 |
 
 랜딩 페이지: `index.html` (+ `assets/`, GitHub Pages용 `.nojekyll`).
 컨트롤러 문서: [`controller/README.md`](controller/README.md) · [`controller/VERIFICATION.md`](controller/VERIFICATION.md).
@@ -55,6 +57,45 @@ node web-tests.mjs            # 5개 페이지 46개 검사, 결과는 web-check
 node web-tests.mjs --only=palace
 node shots.mjs palace.html 9 25   # 타임라인 스크린샷
 ```
+
+## 화면
+
+### 01. 근정전
+![근정전 브릭 모션](assets/palace.png)
+
+외부 3D 파일 없이 코드로 설계한 브릭 모델 하나가 32초 동안 형태를 바꾸며 해부됩니다. 주황 바운딩 박스와 실측 치수(cm) 카운트업, 층별 분해·재조립, 와이어프레임 결합부 하이라이트, 기둥 보강 클로즈업, 부품 인벤토리, 하단 통계 6칸으로 이어집니다. 브릭 수·파트 개수·생성 시간은 코드가 실제로 센 값만 표시하며, 시간 슬라이더로 아무 프레임이나 찾아갈 수 있습니다.
+
+브라우저 검사 11개 통과: 페이지 오류 없음, 브릭 1,000개 초과, 파트별 개수 합계 일치와 5개 파트 그룹, 치수 cm 표시, 약한 결합부 감지 후 보강 0, seek(0)·seek(16)·seek(32) 시점별 렌더 상태 변화, 통계 값이 실측.
+
+### 02. 한강시
+![한강시 게임 화면](assets/hangang-city.png)
+
+강 하나와 다리 둘, 고층 업무지구와 골목 주택가, 고가도로를 절차적으로 생성한 3인칭 오픈월드입니다. 조작은 화면 안내 그대로 W/A/S/D 이동, Shift 달리기, Space 점프(차량에서는 드리프트), F 차량 탑승·하차, 마우스 드래그 시점, E 미션 시작, R 복귀입니다. 배달·추격 따돌리기·옥상 체크포인트 레이스 미션 3종, 수배 레벨 1~3과 순찰차 추적, 미니맵·속도계·낮→노을→밤 순환을 갖췄고, 신호를 지키는 AI 차량과 보행자가 있습니다. 인스턴싱·거리 컬링·경계상자 충돌을 사용하며 폭력 묘사는 없습니다.
+
+브라우저 검사 15개 통과: 월드 생성과 지상 스폰, 미션 3종 제공, 추격 시 수배 상승, 시간대 변화, 인스턴싱·거리 컬링·충돌 박스, 차량 탑승·하차, 추격·옥상·배달 미션 각각의 상태 변화.
+
+### 03. 생각이 형태가 되는 순간
+![모델 소개 페이지](assets/model-intro.png)
+
+'SubQ Savant 1.4'를 소개하는 단일 페이지 사이트입니다. 하나의 입자 구름이 스크롤에 따라 끊기지 않고 6개 장면(히어로·추론 사고 트리·코딩·긴 맥락·에이전트 오케스트레이션·엔딩 입력창)으로 모양을 바꿉니다. 모델명은 실제 이름을 쓰고, 성능 수치·벤치마크는 지어내지 않고 자리표시자로 두었으며, prefers-reduced-motion을 존중합니다.
+
+브라우저 검사 8개 통과: 6개 장면, 모델명이 자리표시자가 아님, 입자 수 확보, 스크롤이 장면을 구동, 모션 감소 존중, 지어낸 벤치마크 수치 없음.
+
+### 04. 낱자
+![단편 소설 낱자 읽기 화면](assets/novel.png)
+
+[소설 전체 읽기](novel.html) · [원고](novel.md)
+
+2031년 늦가을, 폐업을 앞둔 을지로 활판 인쇄소에 도착하는 마지막 주문. 제목과 다섯 장면 구성(봉투·한 문장·골목·눈·한 장)에 이어 본문을 끝까지 수록했고, 본문 분량은 약 1.2만 자입니다. 주문자의 정체를 한 문장으로 단정하지 않고 인쇄된 한 장으로 마칩니다.
+
+### 05. USB OBS 촬영 컨트롤러
+![컨트롤러 3D 프리뷰](assets/controller.png)
+
+[3D 프리뷰 열기](https://sigco3111.github.io/subq-savant-1.4-benchmarks/controller/preview/) · [조립·플래시·실행](controller/README.md) · [검증 기록](controller/VERIFICATION.md)
+
+- 기판은 Raspberry Pi Pico(RP2040, 무선 없음), 표시는 SSD1306 OLED 128×64, 입력은 택트 버튼 4개(REC·STOP·SCENE +·SCENE −)입니다. Pico USB CDC ↔ 컴퓨터 브리지(Python) ↔ obs-websocket v5 ↔ OBS Studio 순으로 연결하고, 표시등은 OBS의 실제 녹화 상태를 반영합니다.
+- 프리뷰는 케이스 조립·분해, 시간 슬라이더, 버튼과 OLED 동작을 보여주는 시뮬레이션이며 화면에 그렇게 표기합니다. 케이스 원본은 파라메트릭 OpenSCAD이고 STL을 함께 둡니다.
+- 펌웨어 코어 46개 검사와 브리지 15개 unittest 통과. Pico 타깃 빌드·실물 제작·USB 전류 측정·실제 OBS 연동은 실물이 없어 미검증입니다.
 
 ## 검증과 한계
 
